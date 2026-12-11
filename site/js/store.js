@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612112055';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612112055';
+import { CONFIG } from './config.js?v=202612112100';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612112100';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -184,6 +184,11 @@ const rpc = async (name, args) => ok(await sb.rpc(name, args));
 export async function customerFlagForBooking(id) { try { const r = await rpc('booking_customer_flag', { p_booking: id }); return (Array.isArray(r) ? r[0] : r) || null; } catch { return null; } }
 // Read-only job card summary for the technician working on the booking (services, prices, total)
 export async function technicianJobSummary(id) { return rpc('technician_job_summary', { p_booking: id }); }
+// Notes from technicians to reception
+export const addBookingNote = (bookingId, body) => rpc('add_booking_note', { p_booking: bookingId, p_body: body });
+export const fetchBookingNotes = bookingId => rpc('booking_notes_for', { p_booking: bookingId });
+export const resolveBookingNote = id => rpc('resolve_booking_note', { p_note: id });
+export async function openNoteBookingIds() { try { return new Set(ok(await sb.from('booking_notes').select('booking_id').is('resolved_at', null)).map(r => r.booking_id)); } catch { return new Set(); } }
 export const addLine = (bookingId, serviceId, qty = 1, techId = null) => rpc('add_line', { p_booking: bookingId, p_service: serviceId, p_qty: qty, p_tech: techId });
 export const confirmLine = (id, accept = true) => rpc('confirm_line', { p_line: id, p_accept: accept });
 export const setLinePrice = (id, price, reason) => rpc('set_line_price', { p_line: id, p_price: price, p_reason: reason || null });

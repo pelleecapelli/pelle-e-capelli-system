@@ -1,10 +1,10 @@
 import {
   state, fetchBookings, fetchJobCard, searchBookings, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
-  customerFlagForBooking, addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund,
-} from '../store.js?v=202612112055';
-import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612112055';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612112055';
-import { pickService } from '../picker.js?v=202612112055';
+  customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund,
+} from '../store.js?v=202612112100';
+import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612112100';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612112100';
+import { pickService } from '../picker.js?v=202612112100';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -14,7 +14,7 @@ export async function mount(root, { arg } = {}) {
 const STAGES = ['Confirmed', 'Arrived', 'In Progress', 'Service Done', 'Completed', 'Cancelled', 'No Show'];
 
 async function list(root) {
-  const S = { date: todayKey(), term: '', rows: [], filter: 'All' };
+  const S = { date: todayKey(), term: '', rows: [], filter: 'All', notes: new Set() };
   const chips = h('div', { class: 'jc-chips', role: 'tablist' });
   const box = h('div', { class: 'jc-list' });
   const label = h('strong', { class: 'jc-date' });
@@ -22,6 +22,7 @@ async function list(root) {
     try {
       if (S.term.length >= 2) S.rows = await searchBookings(S.term);
       else { const [f, t] = dayRange(S.date); S.rows = await fetchBookings({ from: f, to: t }); }
+      S.notes = await openNoteBookingIds();
       draw();
     } catch (e) { toast(errMsg(e), 'error'); }
   }
@@ -37,7 +38,7 @@ async function list(root) {
       h('div', { class: 'jc-main' },
         h('div', { class: 'jc-top' }, h('strong', { class: 'jc-name' }, b.customer_name), h('span', { class: `jc-loc ${b.location === 'HS' ? 'hs' : ''}` }, b.location === 'HS' ? 'Home' : 'Salon')),
         h('div', { class: 'jc-svcs' }, lines.map(l => h('span', { class: 'jc-svc' }, l.name))),
-        h('div', { class: 'jc-meta' }, b.customers?.phone ? `${b.customers.phone} · ` : '', b.ref, techs.length ? ` · ${techs.join(', ')}` : '')),
+        h('div', { class: 'jc-meta' }, b.customers?.phone ? `${b.customers.phone} · ` : '', b.ref, techs.length ? ` · ${techs.join(', ')}` : '', S.notes.has(b.id) ? h('span', { class: 'jc-note' }, ' · Note from technician') : null)),
       h('div', { class: 'jc-side' }, statusBadge(b.status), total != null ? h('span', { class: 'jc-total' }, money(total)) : null));
   }
   function draw() {
@@ -70,7 +71,7 @@ async function detail(root, id) {
   const S = { invoice: '', tipMethod: 'Card', tipAmount: '', splitOpen: false, split: {} };
 
   async function load() {
-    try { const [jb, fl] = await Promise.all([fetchJobCard(id), customerFlagForBooking(id)]); draw(jb, fl); } catch (e) { box.replaceChildren(h('p', { class: 'hint error' }, errMsg(e))); }
+    try { const [jb, fl, nt] = await Promise.all([fetchJobCard(id), customerFlagForBooking(id), fetchBookingNotes(id).catch(() => [])]); draw(jb, fl, nt || []); } catch (e) { box.replaceChildren(h('p', { class: 'hint error' }, errMsg(e))); }
   }
   async function act(fn, msg) { try { await fn(); if (msg) toast(msg, 'success'); await load(); } catch (e) { toast(errMsg(e), 'error'); } }
   const asPrompt = (title, body, label, fn, cls = 'primary') => openModal(title, body, [{ label, class: cls, onClick: async close => { await fn(); close(); } }]);
@@ -162,7 +163,7 @@ async function detail(root, id) {
     'Request refund', async () => { await requestRefund(b.id, +amount.value, method.value, reason.value.trim(), tip.checked); toast('Refund sent for approval', 'success'); load(); });
   }
 
-  function draw(b, flag) {
+  function draw(b, flag, notes = []) {
     const lines = [...(b.booking_lines || [])].sort((x, y) => new Date(x.start_at) - new Date(y.start_at));
     const tot = jobTotals(b, lines);
     const payments = (b.booking_payments || []).sort((x, y) => new Date(x.created_at) - new Date(y.created_at));
@@ -306,6 +307,10 @@ async function detail(root, id) {
     setKids(box,
       h('div', { class: 'row gap' }, h('a', { class: 'btn', href: '#/jobcards' }, '‹ Job cards')),
       flagBanner(flag),
+      notes.length ? h('section', { class: 'card' }, h('h3', {}, 'Notes from technicians'),
+        h('div', { class: 'note-list' }, notes.map(n => h('div', { class: `note-item${n.resolved_at ? ' seen' : ''}` },
+          h('div', {}, n.body), h('div', { class: 'row gap spread' }, h('span', { class: 'muted small' }, `${n.author_name} · ${fmtDateTime(n.created_at)}`),
+            n.resolved_at ? h('span', { class: 'muted small' }, 'Seen') : (front ? btn('Mark as seen', 'small', () => act(() => resolveBookingNote(n.id))) : null)))))) : null,
       h('div', { class: `card job st-${b.status.toLowerCase().replace(/\s+/g, '-')}` },
         h('div', { class: 'row gap spread' }, h('h2', { class: 'view-title' }, `${b.ref} · ${b.customer_name}`), statusBadge(b.status)),
         h('p', { class: 'muted' }, `${fmtDateTime(b.start_at)} – ${timeKey(new Date(b.end_at))} · ${b.location === 'HS' ? 'Home service' : 'In salon'}${b.customers?.phone ? ` · ${b.customers.phone}` : ''}`),

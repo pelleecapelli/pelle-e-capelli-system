@@ -1,7 +1,7 @@
-import { state, fetchBookings, setStatus, techName, addLine, technicianJobSummary, customerFlagForBooking } from '../store.js?v=202612112055';
-import { pickService } from '../picker.js?v=202612112055';
-import { h, toast, errMsg, confirmDialog, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612112055';
-import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay } from '../logic.js?v=202612112055';
+import { state, fetchBookings, setStatus, techName, addLine, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612112100';
+import { pickService } from '../picker.js?v=202612112100';
+import { h, toast, errMsg, confirmDialog, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612112100';
+import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612112100';
 
 // Technician's phone-friendly view of their own day (extras reporting arrives in Stage B)
 export async function mount(root, { arg } = {}) {
@@ -35,9 +35,6 @@ export async function mount(root, { arg } = {}) {
           ready ? h('button', { class: 'btn primary', onclick: async () => {
             if (await confirmDialog(b.location === 'HS' ? 'Start now? Confirm you have arrived at the customer.' : 'Start the service?', 'Start')) act(() => setStatus(b.id, 'In Progress'), 'Started');
           } }, 'Start') : null,
-          b.status === 'In Progress' ? h('button', { class: 'btn', onclick: () => pickService({ loc: b.location, title: 'Report an extra service',
-            filter: sv => state.techServices.get(me)?.has(sv.id),
-            onPick: async sv => { try { await addLine(b.id, sv.id, 1, me); toast(`${sv.name} reported — reception will confirm it`, 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); } } }) }, '+ Extra service') : null,
           b.status === 'In Progress' ? h('button', { class: 'btn primary', onclick: () => act(() => setStatus(b.id, 'Service Done'), 'Service done — reception will complete the job card') }, 'Service done') : null));
     }) : [h('p', { class: 'hint' }, 'Nothing booked for you on this day.')]));
   }
@@ -55,13 +52,14 @@ async function summary(root, id) {
   const back = h('a', { class: 'btn', href: '#/myday' }, '‹ My day');
   async function load() {
     try {
-      const [sum, flag] = await Promise.all([technicianJobSummary(id), customerFlagForBooking(id)]);
+      const [sum, flag, notes] = await Promise.all([technicianJobSummary(id), customerFlagForBooking(id), fetchBookingNotes(id).catch(() => [])]);
       if (!sum) { setKids(box, h('p', { class: 'hint' }, 'This job is not available.')); return; }
-      draw(sum, flag);
+      draw(sum, flag, notes || []);
     } catch (e) { setKids(box, h('p', { class: 'hint error' }, errMsg(e))); }
   }
   async function act(fn, msg) { try { await fn(); toast(msg, 'success'); await load(); } catch (e) { toast(errMsg(e), 'error'); } }
-  function draw({ booking: b, lines, totals: t }, flag) {
+  function draw({ booking: b, lines, totals: t }, flag, notes) {
+    const noteText = h('textarea', { rows: 3, maxlength: 1000, placeholder: 'e.g. Customer wants more time, or asked for another service…', 'aria-label': 'Note to reception' });
     const pending = lines.some(l => l.confirmed === false), unpriced = lines.some(l => l.confirmed !== false && l.price_confirmed === false);
     const ready = (b.location === 'IS' && b.status === 'Arrived') || (b.location === 'HS' && b.status === 'Confirmed');
     const when = `${fmtDay(timeKeyDate(b.start_at), { weekday: 'short', day: 'numeric', month: 'short' })} · ${timeKey(new Date(b.start_at))}–${timeKey(new Date(b.end_at))}`;
@@ -88,6 +86,12 @@ async function summary(root, id) {
         h('div', { class: 'sum-row' }, h('span', {}, `VAT ${+(Number(b.vat_rate) * 100).toFixed(2)}%`), h('span', {}, money(t.vat))),
         h('div', { class: 'sum-row total' }, h('span', {}, 'Total'), h('span', {}, money(t.total))),
         pending || unpriced ? h('p', { class: 'hint' }, 'The total can still change: some services are waiting for reception to confirm them or set the final price.') : null),
+      h('section', { class: 'card sum-card' }, h('h3', {}, 'Note to reception'),
+        notes.length ? h('div', { class: 'note-list' }, notes.map(n => h('div', { class: `note-item${n.resolved_at ? ' seen' : ''}` },
+          h('div', {}, n.body), h('div', { class: 'muted small' }, `${n.author_name} · ${fmtDateTime(n.created_at)} · ${n.resolved_at ? 'Seen by reception' : 'Sent, not seen yet'}`)))) : h('p', { class: 'hint' }, 'Anything reception needs to know about this job: write it here.'),
+        noteText, h('button', { class: 'btn primary', type: 'button', style: 'margin-top:.5rem;width:100%;min-height:46px', onclick: () => {
+          if (!noteText.value.trim()) { toast('Write the note first', 'error'); return; }
+          act(() => addBookingNote(b.id, noteText.value.trim()), 'Note sent to reception'); } }, 'Send note')),
       h('div', { class: 'sum-actions' },
         ready ? h('button', { class: 'btn primary', onclick: async () => { if (await confirmDialog(b.location === 'HS' ? 'Start now? Confirm you have arrived at the customer.' : 'Start the service?', 'Start')) act(() => setStatus(b.id, 'In Progress'), 'Started'); } }, 'Start') : null,
         b.status === 'In Progress' ? h('button', { class: 'btn', onclick: () => pickService({ loc: b.location, title: 'Report an extra service', filter: sv => state.techServices.get(me)?.has(sv.id),
