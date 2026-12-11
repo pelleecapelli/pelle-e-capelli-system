@@ -438,3 +438,4 @@ fieldset .check { width: auto; display: flex; }
 .toast.error { color: #fff; background: #b42318; box-shadow: 0 8px 26px rgba(180, 35, 24, .35); } .toast.error .toast-msg, .toast.error .toast-x { color: #fff; }
 .tbl tr.line-review td, .svc-tbl tr.line-review td { background: #fffaf0; } .tbl tr.line-review td:first-child, .svc-tbl tr.line-review td:first-child { box-shadow: inset 4px 0 0 #d4a24a; }
 .sum-row.pending { color: #8a5a00; font-size: .9rem; }
+.sum-row.newtotal { font-weight: 700; }

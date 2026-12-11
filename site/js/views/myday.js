@@ -1,7 +1,7 @@
-import { state, fetchBookings, setStatus, techName, addLine, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612112117';
-import { pickService } from '../picker.js?v=202612112117';
-import { h, toast, errMsg, openModal, confirmDialog, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612112117';
-import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612112117';
+import { state, fetchBookings, setStatus, techName, addLine, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612112120';
+import { pickService } from '../picker.js?v=202612112120';
+import { h, toast, errMsg, openModal, confirmDialog, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612112120';
+import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612112120';
 
 // "Service done": an optional note to reception first (e.g. which extras were done, or the price when it is not fixed)
 function finishDialog(b, onDone) {
@@ -103,6 +103,7 @@ async function summary(root, id) {
         h('div', { class: 'sum-row' }, h('span', {}, `VAT ${+(Number(b.vat_rate) * 100).toFixed(2)}%`), h('span', {}, money(t.vat))),
         h('div', { class: 'sum-row total' }, h('span', {}, 'Total'), h('span', {}, money(t.total))),
         pendingAmt > 0 ? h('div', { class: 'sum-row pending' }, h('span', {}, 'Waiting for reception (with VAT)'), h('span', {}, `+ ${money(pendingAmt * (1 + Number(b.vat_rate)))}`)) : null,
+        pendingAmt > 0 ? h('div', { class: 'sum-row pending newtotal' }, h('span', {}, 'New total (if reception confirms)'), h('span', {}, money(Number(t.total) + pendingAmt * (1 + Number(b.vat_rate))))) : null,
         pending || unpriced ? h('p', { class: 'hint' }, 'The total can still change: some services are waiting for reception to confirm them or set the final price.') : null),
       notes.length ? h('section', { class: 'card sum-card' }, h('h3', {}, 'Notes to reception'),
         h('div', { class: 'note-list' }, notes.map(n => h('div', { class: `note-item${n.resolved_at ? ' seen' : ''}` },
