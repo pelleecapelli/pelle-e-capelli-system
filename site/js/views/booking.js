@@ -1,11 +1,11 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612111755';
-import { h, toast, errMsg, money, debounce, serviceOptions, setKids } from '../ui.js?v=202612111755';
+} from '../store.js?v=202612111758';
+import { h, toast, errMsg, money, debounce, serviceOptions, setKids } from '../ui.js?v=202612111758';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor,
-} from '../logic.js?v=202612111755';
+} from '../logic.js?v=202612111758';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
@@ -92,7 +92,7 @@ export async function mount(root, { arg } = {}) {
   // ---- 4 services ----
   // searchable service picker: a table (code | service | min | IS | HS), click a row to add
   const pickBtn = h('button', { type: 'button', class: 'picker-btn', 'aria-haspopup': 'listbox', onclick: () => togglePicker() }, '+ Add a service or combo…');
-  const pickSearch = h('input', { type: 'search', class: 'picker-search', placeholder: 'Search by name or code…', 'aria-label': 'Search services', oninput: () => drawPicker(),
+  const pickSearch = h('input', { type: 'search', class: 'picker-search', placeholder: 'Type a letter or code, e.g. M or NL-…', 'aria-label': 'Search services', oninput: () => drawPicker(),
     onkeydown: e => { if (e.key === 'Escape') togglePicker(false); if (e.key === 'Enter') { e.preventDefault(); pickPanel.querySelector('tr.pick:not(.na)')?.click(); } } });
   const pickBody = h('div', { class: 'picker-list' });
   const pickPanel = h('div', { class: 'picker-panel', hidden: true }, pickSearch, pickBody);
@@ -104,24 +104,37 @@ export async function mount(root, { arg } = {}) {
   document.addEventListener('click', e => { if (!root.isConnected) return; if (!picker.contains(e.target)) pickPanel.hidden = true; });
   const cartBox = h('div', { class: 'svc-lines' });
   const hsCell = r => (r.price_hs == null ? 'n/a' : money(r.price_hs, 0));
+  const PICK_MAX = 5;
   function drawPicker() {
     const q = pickSearch.value.trim().toLowerCase();
-    const match = r => !q || `${r.code} ${r.name} ${r.category || 'combo'}`.toLowerCase().includes(q);
-    const row = (kind, r, dur) => {
-      const na = priceFor(r, S.loc) == null;
-      return h('tr', { class: `pick${na ? ' na' : ''}`, title: na ? 'Not offered as a home service' : '', onclick: () => { if (!na) addItem(kind + ':' + r.id); } },
-        h('td', { class: 'code' }, r.code), h('td', {}, r.name), h('td', { class: 'num' }, dur ? `${dur}` : '—'),
-        h('td', { class: 'num' }, money(r.price_is, 0)), h('td', { class: 'num' }, hsCell(r)));
+    const items = [
+      ...state.combos.filter(c => c.active).map(r => ({ kind: 'c', r, cat: 'Combo', dur: 0 })),
+      ...state.services.filter(x => x.active).map(r => ({ kind: 's', r, cat: r.category, dur: r.duration_mins })),
+    ];
+    // rank: name starts with > a word in the name starts with > code starts with > contains anywhere
+    const rank = it => {
+      const name = it.r.name.toLowerCase(), code = it.r.code.toLowerCase();
+      if (!q) return 4;
+      if (name.startsWith(q)) return 0;
+      if (name.split(/[\s+\/-]+/).some(w => w.startsWith(q))) return 1;
+      if (code.startsWith(q)) return 2;
+      if (`${name} ${code} ${it.cat.toLowerCase()}`.includes(q)) return 3;
+      return 9;
     };
-    const groups = [];
-    const combos = state.combos.filter(c => c.active && match(c));
-    if (combos.length) groups.push(['Combos', combos.map(c => row('c', c, 0))]);
-    const cats = new Map();
-    for (const sv of state.services.filter(x => x.active && match(x))) { if (!cats.has(sv.category)) cats.set(sv.category, []); cats.get(sv.category).push(sv); }
-    for (const [cat, list] of cats) groups.push([cat, list.map(x => row('s', x, x.duration_mins))]);
-    setKids(pickBody, groups.length ? h('table', { class: 'tbl pick-tbl' },
-      h('thead', {}, h('tr', {}, ['Code', 'Service', 'Min', 'IS price', 'HS price'].map((t, i) => h('th', { class: i > 1 ? 'num' : '' }, t)))),
-      ...groups.map(([name, rows]) => h('tbody', {}, h('tr', { class: 'grp' }, h('td', { colspan: 5 }, name)), ...rows)))
+    const ranked = items.map(it => ({ it, k: rank(it) })).filter(x => x.k < 9)
+      .sort((x, y) => x.k - y.k || x.it.r.name.localeCompare(y.it.r.name));
+    const shown = ranked.slice(0, PICK_MAX);
+    const row = ({ it }) => {
+      const r = it.r, na = priceFor(r, S.loc) == null;
+      return h('tr', { class: `pick${na ? ' na' : ''}`, title: na ? 'Not offered as a home service' : '', onclick: () => { if (!na) addItem(it.kind + ':' + r.id); } },
+        h('td', { class: 'code' }, r.code), h('td', {}, r.name, h('div', { class: 'muted small' }, it.cat)),
+        h('td', { class: 'num' }, it.dur ? `${it.dur}` : '—'), h('td', { class: 'num' }, money(r.price_is, 0)), h('td', { class: 'num' }, hsCell(r)));
+    };
+    setKids(pickBody, shown.length ? h('div', {},
+      h('table', { class: 'tbl pick-tbl' },
+        h('thead', {}, h('tr', {}, ['Code', 'Service', 'Min', 'IS price', 'HS price'].map((t, i) => h('th', { class: i > 1 ? 'num' : '' }, t)))),
+        h('tbody', {}, shown.map(row))),
+      ranked.length > PICK_MAX ? h('p', { class: 'hint' }, `${ranked.length - PICK_MAX} more — keep typing to narrow it down.`) : null)
       : h('p', { class: 'hint' }, 'Nothing matches.'));
   }
   function renderPicker() { drawPicker(); }
