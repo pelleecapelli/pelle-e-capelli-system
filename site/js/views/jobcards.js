@@ -1,10 +1,10 @@
 import {
   state, fetchBookings, fetchJobCard, searchBookings, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund,
-} from '../store.js?v=202612112024';
-import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612112024';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612112024';
-import { pickService } from '../picker.js?v=202612112024';
+} from '../store.js?v=202612112031';
+import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612112031';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612112031';
+import { pickService } from '../picker.js?v=202612112031';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -231,7 +231,7 @@ async function detail(root, id) {
     const payCard = (open || completed) ? h('section', { class: 'card' }, h('h3', {}, 'Payments'),
       payments.length ? h('table', { class: 'tbl' }, h('tbody', {}, payments.map(p => h('tr', {},
         h('td', {}, p.method), h('td', { class: 'muted' }, p.reference || ''), h('td', { class: 'num' }, money(p.amount)),
-        h('td', {}, front && !completed ? btn('Remove', 'small danger-ghost', () => act(() => removePayment(p.id), 'Payment removed')) : null))))) : h('p', { class: 'hint' }, 'No payments yet.'),
+        h('td', {}, front && !completed ? btn('Remove', 'small danger-ghost', async () => { if (await confirmDialog(`Remove this ${p.method} payment of ${money(p.amount)}?`, 'Remove payment', true)) act(() => removePayment(p.id), 'Payment removed'); }) : null))))) : h('p', { class: 'hint' }, 'No payments yet.'),
       row('Paid', money(paid)), row(due > 0.004 ? 'Balance due' : due < -0.004 ? 'Over-paid' : 'Balance', money(due), 'total'),
       front && open && due > 0.004 ? h('div', { class: 'job-actions' }, btn('+ Add payment', 'small', () => paymentDialog(b, due))) : null) : null;
 

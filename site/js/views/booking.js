@@ -1,11 +1,11 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchBookings, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612112024';
-import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612112024';
+} from '../store.js?v=202612112031';
+import { h, toast, errMsg, money, debounce, confirmDialog, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612112031';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor, layoutLanes, dayRange,
-} from '../logic.js?v=202612112024';
+} from '../logic.js?v=202612112031';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
@@ -217,7 +217,7 @@ export async function mount(root, { arg } = {}) {
     const when = l => (l ? `${timeKey(new Date(l.start))}–${timeKey(new Date(l.end))}` : '—');
     const rows = [];
     S.cart.forEach((it, i) => {
-      const remove = h('button', { class: 'btn small danger', type: 'button', onclick: () => { S.cart.splice(i, 1); replan(); } }, 'Remove');
+      const remove = h('button', { class: 'btn small danger', type: 'button', onclick: async () => { const it = S.cart[i]; if (await confirmDialog(`Remove ${(it.service || it.combo).name} from this booking?`, 'Remove', true)) { S.cart.splice(i, 1); replan(); } } }, 'Remove');
       if (it.type === 'service') {
         const l = lineOf(it, it.service);
         rows.push(h('tr', {},

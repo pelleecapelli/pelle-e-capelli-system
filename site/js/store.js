@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612112024';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612112024';
+import { CONFIG } from './config.js?v=202612112031';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612112031';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -167,6 +167,9 @@ export async function updateCustomer(id, patch) {
 // ---- setup (manager) ------------------------------------------------------
 export async function saveSettings(patch) { ok(await sb.from('settings').update(patch).eq('id', 1)); }
 export async function saveService(row) { return ok(await sb.from('services').upsert(row).select().single()); }
+// Removes a technician who has no history. With bookings or a login linked the database refuses (code 23503).
+export async function deleteTechnician(id) { ok(await sb.from('technicians').delete().eq('id', id)); state.technicians = state.technicians.filter(t => t.id !== id); }
+export async function setTechnicianActive(id, active) { ok(await sb.from('technicians').update({ active }).eq('id', id)); }
 export async function saveTechnician(row) { return ok(await sb.from('technicians').upsert(row).select().single()); }
 export async function setTechServices(techId, serviceIds) {
   ok(await sb.rpc('set_technician_services', { p_tech: techId, p_services: serviceIds }));

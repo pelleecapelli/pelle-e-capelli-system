@@ -1,9 +1,8 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
-  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget,
-} from '../store.js?v=202612112024';
-import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf } from '../ui.js?v=202612112024';
-import { WEEKDAYS, todayKey } from '../logic.js?v=202612112024';
+  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive } from '../store.js?v=202612112031';
+import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612112031';
+import { WEEKDAYS, todayKey } from '../logic.js?v=202612112031';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));
@@ -83,7 +82,7 @@ export async function mount(root) {
     const items = c.id ? state.comboItems.filter(i => i.combo_id === c.id).sort((a, b) => a.position - b.position).map(i => i.service_id) : [];
     const list = h('div', { class: 'stack' });
     const drawItems = () => setKids(list, items.map((sid, i) => h('div', { class: 'row gap' }, h('div', { style: 'flex:1' }, h('select', { onchange: e => { items[i] = e.target.value; } }, state.services.filter(s => s.active || s.id === sid).map(s => h('option', { value: s.id, selected: s.id === sid }, `${s.code} · ${s.name}`)))),
-      h('button', { class: 'btn small danger-ghost', type: 'button', onclick: () => { items.splice(i, 1); drawItems(); } }, 'Remove'))),
+      h('button', { class: 'btn small danger-ghost', type: 'button', onclick: async () => { if (await confirmDialog('Remove this service from the combo?', 'Remove', true)) { items.splice(i, 1); drawItems(); } } }, 'Remove'))),
       h('button', { class: 'btn small', type: 'button', onclick: () => { items.push(state.services.find(s => s.active)?.id); drawItems(); } }, '+ Add a service to the combo'));
     drawItems();
     modal(c.id ? `Edit ${c.name}` : 'New combo', h('div', {}, h('div', { class: 'grid2' }, field('Code', f.code), field('Name', f.name), field('Salon (IS) price', f.pis), field('Home (HS) price', f.phs)),
@@ -113,7 +112,7 @@ export async function mount(root) {
     function drawSel() {
       count.textContent = `${picked.size} of ${list.length} selected`;
       const items = [...picked].map(id => byId.get(id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
-      setKids(sel, items.length ? [h('div', { class: 'skill-sel-h' }, 'Selected', h('button', { type: 'button', class: 'linkbtn', onclick: () => { picked.clear(); draw(); } }, 'Clear all')),
+      setKids(sel, items.length ? [h('div', { class: 'skill-sel-h' }, 'Selected', h('button', { type: 'button', class: 'linkbtn', onclick: async () => { if (await confirmDialog(`Clear all ${picked.size} selected services?`, 'Clear all', true)) { picked.clear(); draw(); } } }, 'Clear all')),
         h('div', { class: 'skill-chips' }, items.map(x => h('button', { type: 'button', class: 'skill-chip', title: 'Remove', onclick: () => { picked.delete(x.id); draw(); } }, x.name, h('span', { 'aria-hidden': 'true' }, ' ✕'))))] : [h('p', { class: 'hint' }, 'Nothing selected yet. Search and tick services below.')]);
     }
     const norm = x => x.toLowerCase();
@@ -145,10 +144,21 @@ export async function mount(root) {
     const days = new Set(t.working_days || [0, 1, 2, 3, 4, 5, 6]);
     const skills = new Set(t.id ? [...(state.techServices.get(t.id) || [])] : []);
     const skillBox = skillPicker(state.services.filter(s => s.active), skills);
-    modal(t.id ? `Edit ${t.name}` : 'New technician', h('div', {}, h('div', { class: 'grid2' }, field('Name', f.name), field('Speciality', f.spec)), field('Works on', dayChecks(days, (i, on) => (on ? days.add(i) : days.delete(i)))),
+    let closeDlg = () => {};
+    const removeBtn = t.id && canEdit ? h('button', { type: 'button', class: 'btn danger-ghost', onclick: async () => {
+      if (!await confirmDialog(`Remove ${t.name} from the salon? This cannot be undone.`, 'Remove technician', true)) return;
+      try { await deleteTechnician(t.id); toast(`${t.name} removed`, 'success'); closeDlg(); await refresh(); }
+      catch (e) {
+        if (e && (e.code === '23503' || /foreign key|violates/i.test(e.message || ''))) {
+          if (await confirmDialog(`${t.name} has bookings or a login linked, so removing would lose that history. Make ${t.name} inactive instead? Inactive technicians can no longer be booked and are hidden from the roster.`, 'Make inactive', true)) {
+            try { await setTechnicianActive(t.id, false); toast(`${t.name} is now inactive`, 'success'); closeDlg(); await refresh(); } catch (e2) { toast(errMsg(e2), 'error'); }
+          }
+        } else toast(errMsg(e), 'error');
+      } } }, 'Remove technician') : null;
+    closeDlg = modal(t.id ? `Edit ${t.name}` : 'New technician', h('div', {}, h('div', { class: 'grid2' }, field('Name', f.name), field('Speciality', f.spec)), field('Works on', dayChecks(days, (i, on) => (on ? days.add(i) : days.delete(i)))),
       h('div', {}, h('label', { class: 'check' }, f.home, ' Can do home service'), h('label', { class: 'check' }, f.active, ' Active')),
       h('h4', {}, 'Commission'), h('p', { class: 'hint' }, 'Once the daily quota is reached, the rate applies to the whole day’s total (before VAT). Changes apply from the date below and never rewrite earlier days.'),
-      h('div', { class: 'grid3' }, field('Daily quota (AED)', f.quota), field('Commission rate (%)', f.rate), field('Applies from', f.from)), field('Services they can do', skillBox)), async () => {
+      h('div', { class: 'grid3' }, field('Daily quota (AED)', f.quota), field('Commission rate (%)', f.rate), field('Applies from', f.from)), field('Services they can do', skillBox), removeBtn ? h('div', { class: 'danger-zone' }, h('h4', {}, 'Remove'), h('p', { class: 'hint' }, 'To stop booking someone temporarily, untick Active or use the Roster instead.'), removeBtn) : null), async () => {
       if (!f.name.value.trim()) { toast('Name is required', 'error'); return false; }
       return guard(async () => {
         const row = { name: f.name.value.trim(), specialization: f.spec.value.trim() || null, working_days: [...days].sort(), does_home: f.home.checked, active: f.active.checked, daily_quota: num(f.quota) }; if (t.id) row.id = t.id;
