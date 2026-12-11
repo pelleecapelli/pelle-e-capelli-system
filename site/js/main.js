@@ -1,14 +1,18 @@
-import { CONFIG } from './config.js?v=202612111840';
-const BUILD = '202612111840'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce } from './ui.js?v=202612111840';
+import { CONFIG } from './config.js?v=202612111851';
+const BUILD = '202612111851'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce } from './ui.js?v=202612111851';
+import { icon } from './icons.js?v=202612111851';
+import { todayKey, weekdayOf } from './logic.js?v=202612111851';
 
 const ROUTES = {
-  dashboard: { label: 'Dashboard',   roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },
-  booking:   { label: 'New booking', roles: ['reception', 'manager'],               load: () => import('./views/booking.js?v=' + BUILD) },
-  calendar:  { label: 'Calendar',    roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/calendar.js?v=' + BUILD) },
-  jobcards:  { label: 'Job cards',   roles: ['reception', 'manager'],               load: () => import('./views/jobcards.js?v=' + BUILD) },
-  myday:     { label: 'My day',      roles: ['technician'],                          load: () => import('./views/myday.js?v=' + BUILD) },
-  customers: { label: 'Customers',   roles: ['reception', 'manager', 'owner'],      load: () => import('./views/customers.js?v=' + BUILD) },
+  dashboard: { label: 'Dashboard',   icon: 'dashboard', roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },
+  booking:   { icon: 'booking', label: 'New booking', roles: ['reception', 'manager'],               load: () => import('./views/booking.js?v=' + BUILD) },
+  calendar:  { icon: 'calendar', label: 'Calendar',    roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/calendar.js?v=' + BUILD) },
+  jobcards:  { icon: 'jobcards', label: 'Job cards',   roles: ['reception', 'manager'],               load: () => import('./views/jobcards.js?v=' + BUILD) },
+  myday:     { icon: 'myday', label: 'My day',      roles: ['technician'],                          load: () => import('./views/myday.js?v=' + BUILD) },
+  team:      { label: 'Team & tips', icon: 'team',    roles: ['reception', 'manager', 'owner'],      load: () => import('./views/team.js?v=' + BUILD) },
+  closing:   { label: 'Close the day', icon: 'closing', roles: ['reception', 'manager', 'owner'],    load: () => import('./views/closing.js?v=' + BUILD) },
+  customers: { icon: 'customers', label: 'Customers',   roles: ['reception', 'manager', 'owner'],      load: () => import('./views/customers.js?v=' + BUILD) },
 };
 
 const loginEl = document.getElementById('login');
@@ -68,21 +72,54 @@ async function boot() {
 
 function allowed() { return Object.entries(ROUTES).filter(([, r]) => r.roles.includes(store.state.profile.role)); }
 
+const SIDE_KEY = 'side-collapsed';
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
+
 function buildShell() {
   const { profile } = store.state;
-  // clicking the tab you're already on reloads it (e.g. leave the "booking confirmed" screen for a fresh form)
+  const shell = h('div', { class: 'shell' + (lsGet(SIDE_KEY) === '1' ? ' collapsed' : '') });
+  const closeDrawer = () => shell.classList.remove('open');
+  // clicking the item you're already on reloads it (e.g. leave the "booking confirmed" screen for a fresh form)
   const nav = h('nav', { class: 'nav', 'aria-label': 'Main' }, allowed().map(([key, r]) => h('a', {
-    href: `#/${key}`, 'data-route': key,
-    onclick: e => { if (location.hash === `#/${key}`) { e.preventDefault(); route(); } },
-  }, r.label)));
-  appEl.replaceChildren(
-    h('header', { class: 'topbar' },
-      h('div', { class: 'brand' }, store.salonName()),
-      nav,
-      h('div', { class: 'who' },
-        h('span', {}, `${profile.full_name || store.state.user.email} · ${profile.role}`),
-        h('button', { class: 'btn small', onclick: async () => { unsubscribe(); current?.destroy?.(); current = null; await store.signOut(); showLogin(); } }, 'Sign out'))),
-    h('main', { id: 'main', class: 'main' }));
+    href: `#/${key}`, 'data-route': key, title: r.label,
+    onclick: e => { closeDrawer(); if (location.hash === `#/${key}`) { e.preventDefault(); route(); } },
+  }, icon(r.icon || 'dashboard'), h('span', { class: 'lbl' }, r.label))));
+  const toggle = h('button', { class: 'side-toggle', type: 'button', title: 'Collapse or expand the menu', 'aria-label': 'Collapse or expand the menu',
+    onclick: () => { const c = shell.classList.toggle('collapsed'); lsSet(SIDE_KEY, c ? '1' : '0'); } }, icon('chevrons'));
+  const out = h('button', { class: 'side-out', type: 'button', title: 'Sign out', onclick: async () => { unsubscribe(); current?.destroy?.(); current = null; await store.signOut(); showLogin(); } }, icon('signout'), h('span', { class: 'lbl' }, 'Sign out'));
+  const side = h('aside', { class: 'side' },
+    h('div', { class: 'side-head' }, h('div', { class: 'brand' }, h('span', { class: 'lbl' }, store.salonName()), h('span', { class: 'mono' }, store.salonName().split(/\s+/).map(w => w[0]).join('').slice(0, 2))), toggle),
+    nav,
+    h('div', { class: 'side-foot' }, h('div', { class: 'who' }, h('strong', { class: 'lbl' }, profile.full_name || store.state.user.email), h('span', { class: 'lbl' }, profile.role)), out));
+  const bar = h('div', { class: 'mobilebar' },
+    h('button', { class: 'menu-btn', type: 'button', 'aria-label': 'Open the menu', onclick: () => shell.classList.add('open') }, icon('menu')),
+    h('div', { class: 'brand' }, store.salonName()));
+  appEl.replaceChildren(shell);
+  shell.append(side, h('div', { class: 'backdrop', onclick: closeDrawer }),
+    h('div', { class: 'content' }, bar, h('div', { id: 'banner-root' }), h('main', { id: 'main', class: 'main' })));
+  backupBanner();
+}
+
+// Sunday (or the day set in Setup): remind the manager and owner to download a backup
+function backupBanner() {
+  const role = store.state.profile.role;
+  if (!['manager', 'owner'].includes(role)) return;
+  const today = todayKey(), wd = weekdayOf(today), want = store.state.settings?.backup_weekday ?? 0;
+  if (wd !== want || lsGet('backup-done') === today) return;
+  const box = document.getElementById('banner-root');
+  const btn = h('button', { class: 'btn small primary', type: 'button', onclick: async () => {
+    btn.disabled = true;
+    try {
+      const data = await store.exportBackup();
+      const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+      const a = h('a', { href: URL.createObjectURL(blob), download: `pelle-e-capelli-backup-${today}.json` }); document.body.append(a); a.click(); a.remove();
+      lsSet('backup-done', today); box.replaceChildren();
+      toast(data.skipped.length ? `Backup saved (some tables were not readable: ${data.skipped.join(', ')})` : 'Backup saved. Keep the file somewhere safe.', 'success');
+    } catch (e) { toast(errMsg(e), 'error'); btn.disabled = false; }
+  } }, 'Download backup');
+  box.replaceChildren(h('div', { class: 'banner' }, h('span', {}, 'It is backup day. Download this week’s backup and keep the file somewhere safe.'), btn,
+    h('button', { class: 'btn small', type: 'button', onclick: () => box.replaceChildren() }, 'Later')));
 }
 
 async function route() {

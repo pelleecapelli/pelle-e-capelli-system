@@ -1,11 +1,11 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchBookings, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612111840';
-import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal } from '../ui.js?v=202612111840';
+} from '../store.js?v=202612111851';
+import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal } from '../ui.js?v=202612111851';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor, layoutLanes, dayRange,
-} from '../logic.js?v=202612111840';
+} from '../logic.js?v=202612111851';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
@@ -191,8 +191,7 @@ export async function mount(root, { arg } = {}) {
     togglePicker(false);
     if (v.startsWith('s:')) {
       const svc = state.services.find(s => s.id === v.slice(2));
-      const ex = S.cart.find(i => i.type === 'service' && i.service.id === svc.id && !i.techId);
-      if (ex) ex.qty++; else S.cart.push({ type: 'service', service: svc, qty: 1, techId: null });
+      S.cart.push({ type: 'service', service: svc, qty: 1, techId: null });
     } else {
       const combo = state.combos.find(c => c.id === v.slice(2));
       S.cart.push({ type: 'combo', combo, parts: comboParts(combo), timing: 'same', techIds: {} });
@@ -221,7 +220,6 @@ export async function mount(root, { arg } = {}) {
         rows.push(h('tr', {},
           h('td', {}, h('strong', {}, it.service.name), h('div', { class: 'muted small' }, `${it.service.code} · ${it.service.duration_mins * it.qty} min`)),
           h('td', { class: 'nowrap' }, when(l)),
-          h('td', {}, h('input', { type: 'number', min: 1, max: 9, value: it.qty, class: 'qty', 'aria-label': 'Quantity', onchange: e => { it.qty = Math.max(1, +e.target.value || 1); replan(); } })),
           h('td', {}, techSelect(it.service.id, it.techId, v => { it.techId = v; }, !it.techId && l?.techId)),
           h('td', { class: 'num' }, (it.service.price_type === 'from' ? 'from ' : '') + money(priceFor(it.service, S.loc) * it.qty)),
           h('td', {}, remove)));
@@ -229,7 +227,7 @@ export async function mount(root, { arg } = {}) {
       }
       rows.push(h('tr', { class: 'combo-head' },
         h('td', { colspan: 2 }, h('strong', {}, it.combo.name), h('div', { class: 'muted small' }, it.combo.code)),
-        h('td', { colspan: 2 }, h('select', { 'aria-label': 'Combo timing', onchange: e => { it.timing = e.target.value; replan(); } },
+        h('td', { colspan: 1 }, h('select', { 'aria-label': 'Combo timing', onchange: e => { it.timing = e.target.value; replan(); } },
           h('option', { value: 'same', selected: it.timing === 'same' }, 'Same time'), h('option', { value: 'sequential', selected: it.timing === 'sequential' }, 'One after the other'))),
         h('td', { class: 'num' }, money(priceFor(it.combo, S.loc))),
         h('td', {}, remove)));
@@ -237,13 +235,13 @@ export async function mount(root, { arg } = {}) {
         const l = lineOf(it, pt);
         rows.push(h('tr', { class: 'combo-part' },
           h('td', {}, `↳ ${pt.name}`, h('div', { class: 'muted small' }, `${pt.code} · ${pt.duration_mins} min`)),
-          h('td', { class: 'nowrap' }, when(l)), h('td', {}, '1'),
+          h('td', { class: 'nowrap' }, when(l)),
           h('td', {}, techSelect(pt.id, it.techIds[pt.id], v => { it.techIds[pt.id] = v; }, !it.techIds[pt.id] && l?.techId)),
           h('td', { class: 'num muted' }, l ? money(l.price) : ''), h('td', {})));
       }
     });
     setKids(cartBox, h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl svc-tbl' },
-      h('thead', {}, h('tr', {}, ['Service', 'Time', 'Qty', 'Technician', 'Price', ''].map((t, k) => h('th', { class: k === 4 ? 'num' : '' }, t)))),
+      h('thead', {}, h('tr', {}, ['Service', 'Time', 'Technician', 'Price', ''].map((t, k) => h('th', { class: k === 3 ? 'num' : '' }, t)))),
       h('tbody', {}, rows))));
   }
 

@@ -1,0 +1,82 @@
+import { state, techName, commissionDays, receptionBonusDays, fetchTipsOwed, fetchPayouts, payOutTips, signoffPayout } from '../store.js?v=202612111851';
+import { h, toast, errMsg, money, confirmDialog, downloadCSV, openModal } from '../ui.js?v=202612111851';
+import { todayKey, addDays, startOfWeek, fmtDay, fmtDateTime } from '../logic.js?v=202612111851';
+
+const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
+
+// Commission, reception share and tips. Reception, manager and owner see everyone; technicians see this on their dashboard.
+export async function mount(root) {
+  const role = state.profile.role, front = ['reception', 'manager'].includes(role), signer = ['owner', 'manager'].includes(role);
+  const S = { preset: 'week', from: startOfWeek(todayKey()), to: todayKey() };
+  const out = h('div', { class: 'stack' });
+  const controls = h('div', { class: 'row gap wrap no-print' });
+
+  function setPreset(p) {
+    const t = todayKey(); S.preset = p;
+    if (p === 'today') { S.from = t; S.to = t; }
+    if (p === 'week') { S.from = startOfWeek(t); S.to = t; }
+    if (p === 'month') { S.from = t.slice(0, 8) + '01'; S.to = t; }
+    load();
+  }
+  function drawControls() {
+    const seg = (p, label) => h('button', { class: `seg${S.preset === p ? ' active' : ''}`, type: 'button', onclick: () => setPreset(p) }, label);
+    const f = h('input', { type: 'date', value: S.from, 'aria-label': 'From', onchange: () => { S.preset = 'custom'; S.from = f.value; load(); } });
+    const t = h('input', { type: 'date', value: S.to, 'aria-label': 'To', onchange: () => { S.preset = 'custom'; S.to = t.value; load(); } });
+    controls.replaceChildren(h('div', { class: 'range' }, seg('today', 'Today'), seg('week', 'This week'), seg('month', 'This month')), h('div', { style: 'width:150px' }, f), '–', h('div', { style: 'width:150px' }, t));
+  }
+
+  async function load() {
+    drawControls();
+    try {
+      const [com, rec, tips, payouts] = await Promise.all([commissionDays(S.from, S.to), receptionBonusDays(S.from, S.to), fetchTipsOwed(), fetchPayouts(30)]);
+      const byTech = new Map();
+      for (const c of com) {
+        const x = byTech.get(c.technician_id) || { name: c.name, days: 0, met: 0, revenue: 0, commission: 0 };
+        x.days++; x.met += c.quota_met ? 1 : 0; x.revenue += Number(c.revenue); x.commission += Number(c.commission); byTech.set(c.technician_id, x);
+      }
+      const rows = [...byTech.values()].sort((a, b) => b.revenue - a.revenue);
+      const commissionCard = h('section', { class: 'card' }, h('div', { class: 'row gap spread' }, h('h3', {}, 'Technician commission'),
+        h('button', { class: 'btn small no-print', type: 'button', onclick: () => downloadCSV(`commission-${S.from}-to-${S.to}.csv`,
+          [['Date', 'Technician', 'Revenue (before VAT)', 'Daily quota', 'Rate', 'Quota reached', 'Commission'], ...com.map(c => [c.day, c.name, c.revenue, c.quota, c.rate, c.quota_met ? 'yes' : 'no', c.commission])]) }, 'Download CSV')),
+        h('p', { class: 'hint' }, 'Completed job cards only, before VAT. Each day stands alone: once a technician reaches the daily quota, the rate applies to that whole day’s total.'),
+        rows.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' },
+          h('thead', {}, h('tr', {}, ['Technician', 'Days worked', 'Quota reached', 'Revenue', 'Commission'].map((t, i) => h('th', { class: i > 0 ? 'num' : '' }, t)))),
+          h('tbody', {}, rows.map(r => h('tr', {}, h('td', {}, r.name), h('td', { class: 'num' }, r.days), h('td', { class: 'num' }, `${r.met} / ${r.days}`), h('td', { class: 'num' }, money(r.revenue)), h('td', { class: 'num' }, h('strong', {}, money(r.commission)))))),
+          h('tfoot', {}, h('tr', {}, h('td', {}, 'Total'), h('td', {}), h('td', {}), h('td', { class: 'num' }, money(sum(rows, r => r.revenue))), h('td', { class: 'num' }, h('strong', {}, money(sum(rows, r => r.commission)))))))) : h('p', { class: 'hint' }, 'No completed job cards in this period.'),
+        com.length ? h('details', {}, h('summary', {}, 'Day by day'), h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' },
+          h('thead', {}, h('tr', {}, ['Date', 'Technician', 'Revenue', 'Quota', 'Rate', 'Commission'].map((t, i) => h('th', { class: i > 1 ? 'num' : '' }, t)))),
+          h('tbody', {}, com.map(c => h('tr', {}, h('td', {}, fmtDay(c.day)), h('td', {}, c.name), h('td', { class: 'num' }, money(c.revenue)), h('td', { class: 'num' }, money(c.quota, 0)), h('td', { class: 'num' }, `${+(c.rate * 100).toFixed(2)}%`),
+            h('td', { class: 'num' }, c.quota_met ? money(c.commission) : h('span', { class: 'muted' }, `below quota (${money(Math.max(c.quota - c.revenue, 0), 0)} to go)`)))))))) : null);
+
+      const recByUser = new Map();
+      for (const r of rec) { const x = recByUser.get(r.user_id) || { name: r.full_name, days: 0, hit: 0, bonus: 0 }; x.days++; x.hit += r.bonus > 0 ? 1 : 0; x.bonus += Number(r.bonus); recByUser.set(r.user_id, x); }
+      const recCard = h('section', { class: 'card' }, h('h3', {}, 'Reception share of the salon target'),
+        recByUser.size ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' }, h('thead', {}, h('tr', {}, ['Receptionist', 'Days on shift', 'Target reached', 'Share'].map((t, i) => h('th', { class: i > 0 ? 'num' : '' }, t)))),
+          h('tbody', {}, [...recByUser.values()].map(r => h('tr', {}, h('td', {}, r.name), h('td', { class: 'num' }, r.days), h('td', { class: 'num' }, `${r.hit} / ${r.days}`), h('td', { class: 'num' }, h('strong', {}, money(r.bonus)))))))) : h('p', { class: 'hint' }, 'Nothing in this period (no completed days, or no receptionist rostered).'));
+
+      // tips
+      const owed = new Map(), paid = new Map();
+      for (const t of tips) { const m = t.status === 'owed' ? owed : paid; m.set(t.technician_id, (m.get(t.technician_id) || 0) + Number(t.amount)); }
+      const tipTechs = [...new Set([...owed.keys(), ...paid.keys()])];
+      const tipsCard = h('section', { class: 'card' }, h('h3', {}, 'Tips'),
+        h('p', { class: 'hint' }, 'Card and bank-transfer tips are collected by the salon and paid out to the technician. Cash tips handed over directly are not recorded. A payout needs a second person to sign it off.'),
+        tipTechs.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' }, h('thead', {}, h('tr', {}, ['Technician', 'Owed', 'Paid out', ''].map((t, i) => h('th', { class: i === 1 || i === 2 ? 'num' : '' }, t)))),
+          h('tbody', {}, tipTechs.map(id => h('tr', {}, h('td', {}, techName(id)), h('td', { class: 'num' }, h('strong', {}, money(owed.get(id) || 0))), h('td', { class: 'num' }, money(paid.get(id) || 0)),
+            h('td', { class: 'num' }, front && (owed.get(id) || 0) > 0 ? h('button', { class: 'btn small primary', type: 'button', onclick: async () => {
+              if (!await confirmDialog(`Pay ${techName(id)} ${money(owed.get(id))} in tips? A manager or the owner then signs it off.`, 'Record payout')) return;
+              try { await payOutTips(id); toast('Payout recorded — waiting for sign-off', 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); }
+            } }, 'Pay out') : null)))))) : h('p', { class: 'hint' }, 'No tips recorded yet.'),
+        payouts.length ? h('div', {}, h('h4', {}, 'Recent payouts'), h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' },
+          h('tbody', {}, payouts.map(p => h('tr', {}, h('td', {}, fmtDateTime(p.created_at)), h('td', {}, techName(p.technician_id)), h('td', { class: 'num' }, money(p.amount)),
+            h('td', {}, p.signed_at ? h('span', { class: 'pill ok' }, `Signed off ${fmtDateTime(p.signed_at)}`) : h('span', { class: 'pill warn' }, 'Waiting for sign-off')),
+            h('td', {}, !p.signed_at && signer && p.created_by !== state.user?.id ? h('button', { class: 'btn small primary', type: 'button', onclick: async () => {
+              try { await signoffPayout(p.id); toast('Payout signed off', 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); }
+            } }, 'Sign off') : (!p.signed_at && p.created_by === state.user?.id ? h('span', { class: 'muted small' }, 'Someone else must sign off') : null)))))))) : null);
+      out.replaceChildren(commissionCard, recCard, tipsCard);
+    } catch (e) { out.replaceChildren(h('p', { class: 'hint error' }, errMsg(e))); }
+  }
+
+  root.replaceChildren(h('h2', { class: 'view-title' }, 'Team & tips'), controls, out);
+  await load();
+  return { refresh: load };
+}

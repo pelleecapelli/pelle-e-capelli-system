@@ -1,10 +1,10 @@
 import {
   state, fetchBookings, fetchJobCard, searchBookings, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund,
-} from '../store.js?v=202612111840';
-import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids } from '../ui.js?v=202612111840';
-import { todayKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612111840';
-import { pickService } from '../picker.js?v=202612111840';
+} from '../store.js?v=202612111851';
+import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids } from '../ui.js?v=202612111851';
+import { todayKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612111851';
+import { pickService } from '../picker.js?v=202612111851';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -97,10 +97,9 @@ async function detail(root, id) {
       const used = [...new Set(b.booking_lines.filter(l => l.status === 'active').map(l => l.technician_id))];
       const techs = state.technicians.filter(t => t.active && state.techServices.get(t.id)?.has(svc.id) && (b.location === 'IS' || t.does_home));
       const sel = h('select', {}, ...techs.map(t => h('option', { value: t.id, selected: t.id === used.find(u => techs.some(x => x.id === u)) }, t.name)));
-      const qty = h('input', { type: 'number', min: 1, max: 9, value: 1, style: 'width:70px' });
       if (!techs.length) { toast(`No technician is set up for ${svc.name}`, 'error'); return; }
-      asPrompt(`Add ${svc.name}`, h('div', { class: 'stack' }, field('Technician who did it', sel), field('Quantity', qty)), 'Add service',
-        async () => { await addLine(b.id, svc.id, Math.max(1, +qty.value || 1), sel.value); toast('Service added', 'success'); load(); });
+      asPrompt(`Add ${svc.name}`, h('div', { class: 'stack' }, field('Technician who did it', sel)), 'Add service',
+        async () => { await addLine(b.id, svc.id, 1, sel.value); toast('Service added', 'success'); load(); });
     } });
   }
 

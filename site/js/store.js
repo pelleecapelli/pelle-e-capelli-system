@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612111840';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612111840';
+import { CONFIG } from './config.js?v=202612111851';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612111851';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -180,4 +180,33 @@ export async function fetchApprovals() {
     sb.from('booking_refunds').select('id,booking_id,amount,reason,requested_at,bookings(ref,customer_name)').eq('status', 'requested').order('requested_at'),
   ]);
   return { discounts: ok(d), refunds: ok(r) };
+}
+
+// ---- Stage C: dashboards, commission, tips, daily close --------------------
+export const dashboardData = (from, to) => rpc('dashboard_data', { p_from: from, p_to: to });
+export const commissionDays = (from, to) => rpc('commission_days', { p_from: from, p_to: to });
+export const receptionBonusDays = (from, to) => rpc('reception_bonus_days', { p_from: from, p_to: to });
+export const daySummary = day => rpc('day_summary', { p_day: day });
+export const closeDay = (day, note = null) => rpc('close_day', { p_day: day, p_note: note });
+export const reopenDay = day => rpc('reopen_day', { p_day: day });
+export const payOutTips = (techId, note = null) => rpc('pay_out_tips', { p_tech: techId, p_note: note });
+export const signoffPayout = id => rpc('signoff_payout', { p_id: id });
+export async function fetchSalonTarget() {
+  const { data } = await sb.from('salon_targets').select('*').lte('effective_from', new Date().toISOString().slice(0, 10)).order('effective_from', { ascending: false }).limit(1);
+  return data?.[0] || null;
+}
+export async function fetchTipsOwed() { return ok(await sb.from('booking_tips').select('technician_id, amount, status, method, created_at')); }
+export async function fetchPayouts(limit = 30) { return ok(await sb.from('tip_payouts').select('*').order('created_at', { ascending: false }).limit(limit)); }
+export async function fetchClose(day) { const { data } = await sb.from('daily_closes').select('*').eq('day', day).maybeSingle(); return data; }
+
+// Weekly backup: everything the salon would need to rebuild its records, as one JSON file
+export async function exportBackup() {
+  const tables = ['settings', 'areas', 'technicians', 'services', 'combos', 'combo_items', 'customers', 'bookings', 'booking_lines', 'booking_events',
+    'booking_payments', 'booking_tips', 'booking_refunds', 'tip_payouts', 'daily_closes', 'commission_rules', 'salon_targets', 'profiles'];
+  const out = { exported_at: new Date().toISOString(), tables: {}, skipped: [] };
+  for (const t of tables) {
+    const { data, error } = await sb.from(t).select('*').limit(50000);
+    if (error) out.skipped.push(t); else out.tables[t] = data;
+  }
+  return out;
 }
