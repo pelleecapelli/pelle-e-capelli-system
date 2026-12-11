@@ -1,11 +1,11 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612111758';
-import { h, toast, errMsg, money, debounce, serviceOptions, setKids } from '../ui.js?v=202612111758';
+} from '../store.js?v=202612111802';
+import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal } from '../ui.js?v=202612111802';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor,
-} from '../logic.js?v=202612111758';
+} from '../logic.js?v=202612111802';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
@@ -319,18 +319,27 @@ export async function mount(root, { arg } = {}) {
       `Estimated total: ${money(t.total)} (incl. VAT)\n` +
       (b.location === 'HS' ? `Our technician will come to you. Reference: ${b.ref}` : `Please arrive 5 minutes early and ask for ${techs.split(', ')[0]} at reception. Reference: ${b.ref}`);
     const wa = `https://wa.me/${waNumber(phone.value || S.editing?.phone || '')}?text=${encodeURIComponent(msg)}`;
-    root.replaceChildren(h('div', { class: 'card success' },
+    const kv = (k, v) => h('div', { class: 'conf-row' }, h('span', { class: 'muted' }, k), h('span', {}, v));
+    const fresh = () => { if (arg) { location.hash = `#/jobcards/${b.id}`; return; } root.replaceChildren(); mount(root); };
+    const body = h('div', { class: 'conf' },
       h('div', { class: 'tick' }, '✓'),
-      h('h2', {}, S.editing ? 'Booking updated' : 'Booking confirmed'),
       h('p', { class: 'ref' }, b.ref),
-      h('p', {}, `${b.customer_name} · ${fmtDayLong(dateKey(new Date(b.start_at)))} · ${timeKey(new Date(b.start_at))} with `, h('strong', {}, techs)),
-      h('label', {}, 'Message to send the client'),
-      h('textarea', { rows: 8, readonly: true }, msg),
-      h('div', { class: 'row gap' },
-        h('button', { class: 'btn', onclick: async () => { try { await navigator.clipboard.writeText(msg); toast('Message copied', 'success'); } catch { toast('Could not copy — select the text and copy manually', 'error'); } } }, 'Copy message'),
-        h('a', { class: 'btn', href: wa, target: '_blank', rel: 'noopener' }, 'Open in WhatsApp'),
-        h('a', { class: 'btn', href: '#/calendar' }, 'Calendar'),
-        h('button', { class: 'btn primary', onclick: () => { location.hash = '#/booking'; if (arg) return; root.replaceChildren(); mount(root); } }, 'New booking'))));
+      h('div', { class: 'conf-card' },
+        kv('Customer', b.customer_name),
+        kv('Date', fmtDayLong(dateKey(new Date(b.start_at)))),
+        kv('Time', `${timeKey(new Date(b.start_at))} – ${timeKey(new Date(b.end_at))}`),
+        kv('Technician', techs),
+        kv('Services', list),
+        kv('Where', b.location === 'HS' ? `Home service · ${b.addr_building}, ${b.addr_unit}` : 'In salon'),
+        kv('Estimated total', money(t.total) + ' (incl. VAT)')),
+      h('label', { class: 'conf-label' }, 'Message to send the client'),
+      h('textarea', { rows: 9, readonly: true }, msg));
+    openModal(S.editing ? 'Booking updated' : 'Booking confirmed', body, [
+      { label: 'Copy message', onClick: async () => { try { await navigator.clipboard.writeText(msg); toast('Message copied', 'success'); } catch { toast('Could not copy — select the text and copy manually', 'error'); } } },
+      { label: 'Open in WhatsApp', onClick: async () => { window.open(wa, '_blank', 'noopener'); } },
+      { label: 'View in calendar', onClick: async close => { close(); location.hash = '#/calendar'; } },
+      { label: S.editing ? 'Done' : 'New booking', class: 'primary', onClick: async close => close() },
+    ], { onClose: fresh });
   }
 
   // ---- edit mode: load the booking and rebuild the cart ----
