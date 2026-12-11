@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js?v=202612111941';
+import { CONFIG } from './config.js?v=202612111958';
 
 // Tiny DOM builder. Text is always inserted as text nodes (never innerHTML),
 // so customer names and notes can't inject markup.
@@ -129,4 +129,12 @@ export function downloadCSV(filename, rows) {
   document.body.append(a);
   a.click();
   a.remove();
+}
+
+// Red warning for a blacklisted customer (plain box, no pill) and a calm note box for customer notes
+export function flagBanner(c, { notes = true } = {}) {
+  if (!c || (!c.blacklisted && !(notes && c.notes))) return null;
+  return h('div', { class: 'flagbox' },
+    c.blacklisted ? h('div', { class: 'flag-red', role: 'alert' }, h('strong', {}, 'Blacklisted customer'), c.blacklist_reason ? h('span', {}, ` · ${c.blacklist_reason}`) : null) : null,
+    notes && c.notes ? h('div', { class: 'flag-note' }, h('strong', {}, 'Customer note'), h('span', {}, ` · ${c.notes}`)) : null);
 }

@@ -1,9 +1,12 @@
-import { listCustomers, updateCustomer, fetchCustomerBookings, techName } from '../store.js?v=202612111941';
-import { h, toast, errMsg, money, debounce, openModal, statusBadge, downloadCSV } from '../ui.js?v=202612111941';
-import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612111941';
+import { state, listCustomers, updateCustomer, fetchCustomerBookings, techName } from '../store.js?v=202612111958';
+import { h, toast, errMsg, money, debounce, openModal, statusBadge, downloadCSV, setKids, flagBanner } from '../ui.js?v=202612111958';
+import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612111958';
 
 export async function mount(root) {
-  const S = { all: [], term: '', sort: 'recent' };
+  const S = { all: [], term: '', sort: 'recent', filter: 'All' };
+  const isManager = state.profile?.role === 'manager';
+  const kpiBox = h('div', { class: 'kpis' });
+  const chipBox = h('div', { class: 'jc-chips' });
   const tableBox = h('div', { class: 'table-wrap' });
   const count = h('span', { class: 'muted' });
 
@@ -18,26 +21,48 @@ export async function mount(root) {
     name: (a, b) => a.name.localeCompare(b.name),
   };
 
+  const DAY = 864e5, now = () => Date.now();
+  const daysSince = iso => (iso ? (now() - new Date(iso).getTime()) / DAY : Infinity);
+  const isRegular = c => (c.stats.visits || 0) >= 5;
+  const isNew = c => daysSince(c.created_at) <= 30;
+  const isLapsed = c => (c.stats.visits || 0) > 0 && daysSince(c.stats.last_visit) > 60;
+  const FILTERS = { All: () => true, Regulars: isRegular, New: isNew, Lapsed: isLapsed, Blacklisted: c => c.blacklisted, 'Has notes': c => !!c.notes };
+
   function filtered() {
     const t = S.term.trim().toLowerCase(), tk = phoneKey(S.term);
-    return S.all.filter(c => !t || c.name.toLowerCase().includes(t) || (c.email || '').toLowerCase().includes(t) || (tk.length >= 3 && c.phone_norm.includes(tk)))
+    return S.all.filter(FILTERS[S.filter]).filter(c => !t || c.name.toLowerCase().includes(t) || (c.email || '').toLowerCase().includes(t) || (tk.length >= 3 && c.phone_norm.includes(tk)))
       .sort(sorters[S.sort]);
+  }
+
+  function tagsOf(c) {
+    const t = [];
+    if (c.blacklisted) t.push(h('span', { class: 'tag-red' }, 'Blacklisted'));
+    if (isRegular(c)) t.push('Regular');
+    if (isNew(c)) t.push('New');
+    if (isLapsed(c)) t.push('60+ days');
+    if (c.notes) t.push('Note');
+    return t.flatMap((x, i) => (i ? [h('span', { class: 'tag-sep' }, ' · '), x] : [x]));
   }
 
   function draw() {
     const rows = filtered();
     count.textContent = `${rows.length} of ${S.all.length} customers`;
+    const kp = (n, l) => h('div', { class: 'kpi' }, h('strong', {}, String(n)), h('span', {}, l));
+    setKids(kpiBox, kp(S.all.length, 'Customers'), kp(S.all.filter(isNew).length, 'New in the last 30 days'),
+      kp(S.all.filter(c => daysSince(c.stats.last_visit) <= 30).length, 'Visited in the last 30 days'), kp(S.all.filter(isLapsed).length, 'Not seen in 60+ days'));
+    setKids(chipBox, Object.keys(FILTERS).map(f => h('button', { class: `jc-chip${S.filter === f ? ' on' : ''}`, onclick: () => { S.filter = f; draw(); } }, f, h('span', {}, String(S.all.filter(FILTERS[f]).length)))));
     tableBox.replaceChildren(h('table', { class: 'tbl clickable' },
-      h('thead', {}, h('tr', {}, ['Customer', 'Phone', 'Visits', 'Services requested', 'Services rendered', 'Total spent', 'Last visit'].map((t, i) => h('th', { class: i >= 2 && i <= 5 ? 'num' : '' }, t)))),
-      h('tbody', {}, rows.length ? rows.map(c => h('tr', { tabindex: 0, onclick: () => openCustomer(c), onkeydown: e => { if (e.key === 'Enter') openCustomer(c); } },
-        h('td', {}, h('strong', {}, c.name), c.notes ? h('span', { class: 'tag' }, 'note') : null),
-        h('td', {}, c.phone),
+      h('thead', {}, h('tr', {}, ['Customer', 'Phone', 'Tags', 'Visits', 'Services requested', 'Services rendered', 'Total spent', 'Last visit'].map((t, i) => h('th', { class: i >= 3 && i <= 6 ? 'num' : '' }, t)))),
+      h('tbody', {}, rows.length ? rows.map(c => h('tr', { class: c.blacklisted ? 'row-flag' : '', tabindex: 0, onclick: () => openCustomer(c), onkeydown: e => { if (e.key === 'Enter') openCustomer(c); } },
+        h('td', {}, h('strong', {}, c.name), c.blacklisted && c.blacklist_reason ? h('div', { class: 'flag-reason' }, `Blacklisted: ${c.blacklist_reason}`) : null),
+        h('td', { class: 'nowrap' }, c.phone),
+        h('td', { class: 'tags' }, tagsOf(c)),
         h('td', { class: 'num' }, c.stats.visits || 0),
         h('td', { class: 'num' }, c.stats.services_requested || 0),
         h('td', { class: 'num' }, c.stats.services_rendered || 0),
         h('td', { class: 'num' }, money(c.stats.total_spent || 0, 0)),
-        h('td', {}, c.stats.last_visit ? fmtDay(dateKey(new Date(c.stats.last_visit)), { day: 'numeric', month: 'short', year: 'numeric' }) : '—')))
-        : h('tr', {}, h('td', { colspan: 7, class: 'muted' }, 'No customers found.')))));
+        h('td', { class: 'nowrap' }, c.stats.last_visit ? fmtDay(dateKey(new Date(c.stats.last_visit)), { day: 'numeric', month: 'short', year: 'numeric' }) : '—')))
+        : h('tr', {}, h('td', { colspan: 8, class: 'muted' }, 'No customers found.')))));
   }
 
   async function openCustomer(c) {
@@ -46,17 +71,26 @@ export async function mount(root) {
     const email = h('input', { type: 'email', value: c.email || '' });
     const notes = h('textarea', { rows: 3, placeholder: 'Allergies, preferences, VIP, etc.' }, c.notes || '');
     const history = h('div', { class: 'stack' });
-    body.replaceChildren(
+    const flagOn = h('input', { type: 'checkbox', checked: !!c.blacklisted, disabled: !!c.blacklisted && !isManager });
+    const flagWhy = h('textarea', { rows: 2, placeholder: 'Why? For example: repeatedly rude to staff', disabled: !!c.blacklisted && !isManager }, c.blacklist_reason || '');
+    const flagBox = h('div', { class: 'stack' },
+      h('label', { class: 'check' }, flagOn, h('span', {}, 'Blacklisted customer (warning shows whenever this number is found)')), flagWhy,
+      c.blacklisted && !isManager ? h('p', { class: 'hint' }, 'Only the manager can remove this flag.') : null);
+    setKids(body,
+      flagBanner({ blacklisted: c.blacklisted, blacklist_reason: c.blacklist_reason }, { notes: false }),
       h('div', { class: 'grid2' },
         h('label', { class: 'field' }, h('span', {}, 'Name'), name),
         h('label', { class: 'field' }, h('span', {}, 'Email'), email)),
       h('label', { class: 'field' }, h('span', {}, `Notes (${c.phone})`), notes),
+      flagBox,
       history);
     openModal(c.name, body, [{
       label: 'Save changes', class: 'primary',
       onClick: async close => {
         if (!name.value.trim()) { toast('Name is required', 'error'); return; }
-        await updateCustomer(c.id, { first_name: name.value.trim().split(' ')[0], last_name: name.value.trim().split(' ').slice(1).join(' ') || null, email: email.value.trim() || null, notes: notes.value.trim() || null });
+        if (flagOn.checked && !flagWhy.value.trim()) { toast('Give a reason for the blacklist flag', 'error'); return; }
+        await updateCustomer(c.id, { first_name: name.value.trim().split(' ')[0], last_name: name.value.trim().split(' ').slice(1).join(' ') || null, email: email.value.trim() || null, notes: notes.value.trim() || null,
+          ...((flagOn.checked !== !!c.blacklisted || (flagOn.checked && flagWhy.value.trim() !== (c.blacklist_reason || ''))) ? { blacklisted: flagOn.checked, blacklist_reason: flagOn.checked ? flagWhy.value.trim() : null } : {}) });
         toast('Customer updated', 'success'); close(); load();
       },
     }]);
@@ -82,7 +116,7 @@ export async function mount(root) {
     } catch (e) { history.replaceChildren(h('p', { class: 'hint error' }, errMsg(e))); }
   }
 
-  const search = h('input', { type: 'search', placeholder: 'Search name, phone or email…', oninput: debounce(() => { S.term = search.value; draw(); }, 200) });
+  const search = h('input', { type: 'search', placeholder: 'Search mobile number or name…', oninput: debounce(() => { S.term = search.value; draw(); }, 200) });
   const sort = h('select', { 'aria-label': 'Sort', onchange: () => { S.sort = sort.value; draw(); } },
     h('option', { value: 'recent' }, 'Most recent visit'), h('option', { value: 'visits' }, 'Most visits'),
     h('option', { value: 'spend' }, 'Highest spend'), h('option', { value: 'name' }, 'Name A–Z'));
@@ -94,7 +128,7 @@ export async function mount(root) {
         ['Name', 'Phone', 'Email', 'Notes', 'Visits', 'Services requested', 'Services rendered', 'Total spent (AED)', 'First visit', 'Last visit'],
         ...filtered().map(c => [c.name, c.phone, c.email, c.notes, c.stats.visits || 0, c.stats.services_requested || 0, c.stats.services_rendered || 0, c.stats.total_spent || 0, c.stats.first_visit || '', c.stats.last_visit || '']),
       ]) }, 'Export CSV')),
-    h('div', { class: 'row gap wrap' }, search, sort, count),
+    kpiBox, h('div', { class: 'row gap wrap' }, search, sort, count), chipBox,
     tableBox);
   await load();
   return { refresh: load };

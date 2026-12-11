@@ -1,10 +1,10 @@
 import {
   state, fetchBookings, fetchJobCard, searchBookings, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
-  addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund,
-} from '../store.js?v=202612111941';
-import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids } from '../ui.js?v=202612111941';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612111941';
-import { pickService } from '../picker.js?v=202612111941';
+  customerFlagForBooking, addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund,
+} from '../store.js?v=202612111958';
+import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612111958';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612111958';
+import { pickService } from '../picker.js?v=202612111958';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -70,7 +70,7 @@ async function detail(root, id) {
   const S = { invoice: '', tipMethod: 'Card', tipAmount: '', splitOpen: false, split: {} };
 
   async function load() {
-    try { draw(await fetchJobCard(id)); } catch (e) { box.replaceChildren(h('p', { class: 'hint error' }, errMsg(e))); }
+    try { const [jb, fl] = await Promise.all([fetchJobCard(id), customerFlagForBooking(id)]); draw(jb, fl); } catch (e) { box.replaceChildren(h('p', { class: 'hint error' }, errMsg(e))); }
   }
   async function act(fn, msg) { try { await fn(); if (msg) toast(msg, 'success'); await load(); } catch (e) { toast(errMsg(e), 'error'); } }
   const asPrompt = (title, body, label, fn, cls = 'primary') => openModal(title, body, [{ label, class: cls, onClick: async close => { await fn(); close(); } }]);
@@ -162,7 +162,7 @@ async function detail(root, id) {
     'Request refund', async () => { await requestRefund(b.id, +amount.value, method.value, reason.value.trim(), tip.checked); toast('Refund sent for approval', 'success'); load(); });
   }
 
-  function draw(b) {
+  function draw(b, flag) {
     const lines = [...(b.booking_lines || [])].sort((x, y) => new Date(x.start_at) - new Date(y.start_at));
     const tot = jobTotals(b, lines);
     const payments = (b.booking_payments || []).sort((x, y) => new Date(x.created_at) - new Date(y.created_at));
@@ -305,6 +305,7 @@ async function detail(root, id) {
 
     setKids(box,
       h('div', { class: 'row gap' }, h('a', { class: 'btn', href: '#/jobcards' }, '‹ Job cards')),
+      flagBanner(flag),
       h('div', { class: `card job st-${b.status.toLowerCase().replace(/\s+/g, '-')}` },
         h('div', { class: 'row gap spread' }, h('h2', { class: 'view-title' }, `${b.ref} · ${b.customer_name}`), statusBadge(b.status)),
         h('p', { class: 'muted' }, `${fmtDateTime(b.start_at)} – ${timeKey(new Date(b.end_at))} · ${b.location === 'HS' ? 'Home service' : 'In salon'}${b.customers?.phone ? ` · ${b.customers.phone}` : ''}`),

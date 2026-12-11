@@ -1,11 +1,11 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchBookings, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612111941';
-import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal, priceCell } from '../ui.js?v=202612111941';
+} from '../store.js?v=202612111958';
+import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal, priceCell, flagBanner } from '../ui.js?v=202612111958';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor, layoutLanes, dayRange,
-} from '../logic.js?v=202612111941';
+} from '../logic.js?v=202612111958';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
@@ -44,7 +44,7 @@ export async function mount(root, { arg } = {}) {
         st.total_spent ? ` · spent ${money(st.total_spent, 0)}` : '',
         st.no_shows ? ` · ${st.no_shows} no-show${st.no_shows > 1 ? 's' : ''}` : '',
         st.late_changes ? ` · ${st.late_changes} late change${st.late_changes > 1 ? 's' : ''}` : '',
-        c.notes ? h('div', { class: 'muted' }, `Note: ${c.notes}`) : null);
+        flagBanner(c));
       renderSummary();
     } catch (e) { toast(errMsg(e), 'error'); }
   }

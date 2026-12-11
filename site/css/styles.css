@@ -351,3 +351,24 @@ fieldset .check { width: auto; display: flex; }
   .modal .grid2, .modal .row { flex-wrap: wrap; } .modal .tbl { display: block; overflow-x: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .modal { animation: none; } .jc-row { transition: none; } }
+
+/* ---- One table design everywhere ---- */
+.table-wrap, .tbl-wrap { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
+.tbl, .svc-tbl { border-collapse: separate; border-spacing: 0; width: 100%; font-size: .9rem; }
+.tbl th, .svc-tbl th { background: #f6f7fb; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: .65rem .85rem; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.tbl td, .svc-tbl td { padding: .7rem .85rem; border-bottom: 1px solid #eef0f6; vertical-align: middle; }
+.tbl tbody tr:last-child td, .svc-tbl tbody tr:last-child td { border-bottom: 0; }
+.tbl tbody tr:hover td, .svc-tbl tbody tr:hover td { background: #fafbff; }
+.tbl th.num, .tbl td.num, .svc-tbl th.num, .svc-tbl td.num { text-align: right; }
+.card > .tbl, .section > .tbl, .stack > .tbl { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.tbl.plain th, .tbl.plain td { padding: .5rem .85rem; }
+.tbl.edit td { padding: .45rem .6rem; }
+.tbl .tags { white-space: nowrap; color: var(--muted); font-size: .82rem; } .tag-red { color: #b42318; font-weight: 700; }
+.tbl .row-flag td { background: #fff4f2; } .tbl .row-flag td:first-child { box-shadow: inset 4px 0 0 #d92d20; }
+.tbl .row-flag:hover td { background: #ffeeea; } .flag-reason { color: #b42318; font-size: .8rem; margin-top: .15rem; }
+.flagbox { display: flex; flex-direction: column; gap: .4rem; margin: 0 0 .75rem; } .cust-badge .flagbox { margin: .5rem 0 0; }
+.flag-red { background: #fff1ef; border: 1px solid #f4b8b0; border-left: 5px solid #d92d20; color: #912018; border-radius: 10px; padding: .6rem .85rem; }
+.flag-note { background: #fffaf0; border: 1px solid #f1e1bf; border-left: 5px solid #d4a24a; color: #6b4a06; border-radius: 10px; padding: .55rem .85rem; font-size: .9rem; }
+.tbl.clickable tbody tr:hover td { background: #fafbff; }
+@media (max-width: 640px) { .tbl th, .tbl td, .svc-tbl th, .svc-tbl td { padding: .55rem .6rem; } .kpis { grid-template-columns: 1fr 1fr; } }
+.kpis { margin-bottom: .9rem; } .tbl td.nowrap { white-space: nowrap; } .row.gap.wrap { margin-bottom: .6rem; }
