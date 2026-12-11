@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js';
+import { CONFIG } from './config.js?v=20261211e';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=20261211e';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },

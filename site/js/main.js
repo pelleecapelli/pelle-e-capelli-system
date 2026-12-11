@@ -1,6 +1,6 @@
-import { CONFIG } from './config.js';
-const BUILD = '20261211d'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce } from './ui.js';
+import { CONFIG } from './config.js?v=20261211e';
+const BUILD = '20261211e'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce } from './ui.js?v=20261211e';
 
 const ROUTES = {
   dashboard: { label: 'Dashboard',   roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },
@@ -125,7 +125,7 @@ window.addEventListener('unhandledrejection', e => { console.error(e.reason); to
 if (CONFIG.SUPABASE_URL.includes('YOUR-PROJECT') || CONFIG.SUPABASE_ANON_KEY.includes('YOUR-ANON')) notConfigured();
 else if (!window.supabase) { show(loginEl); loginEl.replaceChildren(h('div', { class: 'login-card' }, h('p', { class: 'hint error' }, 'Could not load the Supabase library. Check your internet connection and reload.'))); }
 else {
-  store = await import('./store.js');
+  store = await import('./store.js?v=' + BUILD);
   store.sb.auth.onAuthStateChange(evt => { if (evt === 'SIGNED_OUT' && appEl.hidden === false) showLogin(); });
   await boot();
 }
