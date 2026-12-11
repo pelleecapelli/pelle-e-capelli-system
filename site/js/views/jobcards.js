@@ -149,7 +149,7 @@ async function detail(root, id) {
     const open = ['Arrived', 'In Progress', 'Service Done'].includes(b.status);
     const completed = b.status === 'Completed';
     const unconfirmed = lines.filter(l => !l.confirmed && l.status === 'active');
-    const unpriced = lines.filter(l => l.status === 'active' && l.confirmed && !l.price_confirmed);
+    const unpriced = lines.filter(l => l.status === 'active' && l.confirmed && l.price_confirmed === false);
     const techs = [...new Set(lines.filter(l => l.status === 'active' && l.confirmed).map(l => l.technician_id))];
     const canCancelLine = front && (['Confirmed', 'Arrived'].includes(b.status) || (isManager && ['In Progress', 'Service Done'].includes(b.status)));
     const btn = (label, cls, fn, extra = {}) => h('button', { class: `btn ${cls}`, onclick: fn, ...extra }, label);
