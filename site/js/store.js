@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612111851';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612111851';
+import { CONFIG } from './config.js?v=202612111904';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612111904';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -209,4 +209,28 @@ export async function exportBackup() {
     if (error) out.skipped.push(t); else out.tables[t] = data;
   }
   return out;
+}
+
+// ---- Stage D: setup ---------------------------------------------------------
+export async function saveArea(row) { return ok(await sb.from('areas').upsert(row).select().single()); }
+export async function saveCombo(row, serviceIds) {
+  const c = ok(await sb.from('combos').upsert(row).select().single());
+  ok(await sb.from('combo_items').delete().eq('combo_id', c.id));
+  if (serviceIds.length) ok(await sb.from('combo_items').insert(serviceIds.map((service_id, i) => ({ combo_id: c.id, service_id, position: i + 1 }))));
+  return c;
+}
+export async function fetchCommissionRules() { return ok(await sb.from('commission_rules').select('*').order('effective_from', { ascending: false })); }
+export async function addCommissionRule(row) { return ok(await sb.from('commission_rules').insert(row)); }
+export async function fetchSalonTargets() { return ok(await sb.from('salon_targets').select('*').order('effective_from', { ascending: false })); }
+export async function addSalonTarget(row) { return ok(await sb.from('salon_targets').insert(row)); }
+export async function fetchStaff() { return ok(await sb.from('profiles').select('*').order('full_name')); }
+export async function staffAdmin(action, payload = {}) {
+  const { data, error } = await sb.functions.invoke('staff-admin', { body: { action, ...payload } });
+  if (error) {
+    let msg = error.message;
+    try { const j = await error.context?.json?.(); if (j?.error) msg = j.error; } catch { /* keep generic */ }
+    throw new Error(msg || 'The staff service is not available');
+  }
+  if (data?.error) throw new Error(data.error);
+  return data;
 }

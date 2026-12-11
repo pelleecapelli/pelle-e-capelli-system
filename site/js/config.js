@@ -5,6 +5,7 @@ export const CONFIG = {
   SUPABASE_URL: 'https://aiqxhaumpclclminvzrm.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_qZHTyvgTVnb-AgBsi7_m4g_MfiSb0TY',
 
+  LOGO_URL: '',                 // e.g. 'assets/logo.png' once the logo file is added to the site folder; empty = placeholder
   SALON_NAME: 'Pelle E Capelli',   // fallback; the live name comes from Setup → Salon settings
   TZ: 'Asia/Dubai',             // all times are shown in this zone
   TZ_OFFSET: '+04:00',          // fixed offset of that zone (UAE has no daylight saving)

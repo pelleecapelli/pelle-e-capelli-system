@@ -1,8 +1,8 @@
-import { CONFIG } from './config.js?v=202612111851';
-const BUILD = '202612111851'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce } from './ui.js?v=202612111851';
-import { icon } from './icons.js?v=202612111851';
-import { todayKey, weekdayOf } from './logic.js?v=202612111851';
+import { CONFIG } from './config.js?v=202612111904';
+const BUILD = '202612111904'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce } from './ui.js?v=202612111904';
+import { icon } from './icons.js?v=202612111904';
+import { todayKey, weekdayOf } from './logic.js?v=202612111904';
 
 const ROUTES = {
   dashboard: { label: 'Dashboard',   icon: 'dashboard', roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },
@@ -10,9 +10,11 @@ const ROUTES = {
   calendar:  { icon: 'calendar', label: 'Calendar',    roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/calendar.js?v=' + BUILD) },
   jobcards:  { icon: 'jobcards', label: 'Job cards',   roles: ['reception', 'manager'],               load: () => import('./views/jobcards.js?v=' + BUILD) },
   myday:     { icon: 'myday', label: 'My day',      roles: ['technician'],                          load: () => import('./views/myday.js?v=' + BUILD) },
+  customers: { icon: 'customers', label: 'Customers',   roles: ['reception', 'manager', 'owner'],      load: () => import('./views/customers.js?v=' + BUILD) },
   team:      { label: 'Team & tips', icon: 'team',    roles: ['reception', 'manager', 'owner'],      load: () => import('./views/team.js?v=' + BUILD) },
   closing:   { label: 'Close the day', icon: 'closing', roles: ['reception', 'manager', 'owner'],    load: () => import('./views/closing.js?v=' + BUILD) },
-  customers: { icon: 'customers', label: 'Customers',   roles: ['reception', 'manager', 'owner'],      load: () => import('./views/customers.js?v=' + BUILD) },
+  setup:     { label: 'Setup',       icon: 'setup',   roles: ['manager'],                            load: () => import('./views/setup.js?v=' + BUILD) },
+  staff:     { label: 'Staff',       icon: 'staff',   roles: ['manager'],                            load: () => import('./views/staff.js?v=' + BUILD) },
 };
 
 const loginEl = document.getElementById('login');
@@ -80,24 +82,35 @@ function buildShell() {
   const { profile } = store.state;
   const shell = h('div', { class: 'shell' + (lsGet(SIDE_KEY) === '1' ? ' collapsed' : '') });
   const closeDrawer = () => shell.classList.remove('open');
-  // clicking the item you're already on reloads it (e.g. leave the "booking confirmed" screen for a fresh form)
   const nav = h('nav', { class: 'nav', 'aria-label': 'Main' }, allowed().map(([key, r]) => h('a', {
     href: `#/${key}`, 'data-route': key, title: r.label,
     onclick: e => { closeDrawer(); if (location.hash === `#/${key}`) { e.preventDefault(); route(); } },
   }, icon(r.icon || 'dashboard'), h('span', { class: 'lbl' }, r.label))));
   const toggle = h('button', { class: 'side-toggle', type: 'button', title: 'Collapse or expand the menu', 'aria-label': 'Collapse or expand the menu',
-    onclick: () => { const c = shell.classList.toggle('collapsed'); lsSet(SIDE_KEY, c ? '1' : '0'); } }, icon('chevrons'));
-  const out = h('button', { class: 'side-out', type: 'button', title: 'Sign out', onclick: async () => { unsubscribe(); current?.destroy?.(); current = null; await store.signOut(); showLogin(); } }, icon('signout'), h('span', { class: 'lbl' }, 'Sign out'));
-  const side = h('aside', { class: 'side' },
-    h('div', { class: 'side-head' }, h('div', { class: 'brand' }, h('span', { class: 'lbl' }, store.salonName()), h('span', { class: 'mono' }, store.salonName().split(/\s+/).map(w => w[0]).join('').slice(0, 2))), toggle),
-    nav,
-    h('div', { class: 'side-foot' }, h('div', { class: 'who' }, h('strong', { class: 'lbl' }, profile.full_name || store.state.user.email), h('span', { class: 'lbl' }, profile.role)), out));
-  const bar = h('div', { class: 'mobilebar' },
+    onclick: () => { const c = shell.classList.toggle('collapsed'); lsSet(SIDE_KEY, c ? '1' : '0'); } }, icon('chevrons'), h('span', { class: 'lbl' }, 'Collapse'));
+  const side = h('aside', { class: 'side' }, nav, h('div', { class: 'side-foot' }, toggle));
+
+  // header: logo (placeholder until a logo file is set in config.js) on the left, who is signed in on the right
+  const name = store.salonName();
+  const logo = h('div', { class: 'logo' });
+  if (CONFIG.LOGO_URL) logo.append(h('img', { src: CONFIG.LOGO_URL, alt: `${name} logo` }));
+  else logo.append(h('span', { class: 'logo-ph', title: 'Logo placeholder' }, 'LOGO'));
+  const display = profile.full_name || store.state.user.email;
+  const initials = display.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  const menu = h('div', { class: 'usermenu', hidden: true },
+    h('div', { class: 'um-id' }, h('strong', {}, display), h('span', {}, store.state.user.email || ''), h('span', { class: 'pill' }, profile.role)),
+    h('button', { class: 'um-out', type: 'button', onclick: async () => { unsubscribe(); current?.destroy?.(); current = null; await store.signOut(); showLogin(); } }, icon('signout'), 'Sign out'));
+  const userBtn = h('button', { class: 'userbtn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { e.stopPropagation(); const open = menu.hidden; menu.hidden = !open; userBtn.setAttribute('aria-expanded', String(open)); } },
+    h('span', { class: 'avatar' }, initials), h('span', { class: 'ub-text' }, h('strong', {}, display), h('small', {}, profile.role)), icon('chevron'));
+  document.addEventListener('click', () => { menu.hidden = true; userBtn.setAttribute('aria-expanded', 'false'); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') menu.hidden = true; });
+  const header = h('header', { class: 'app-header' },
     h('button', { class: 'menu-btn', type: 'button', 'aria-label': 'Open the menu', onclick: () => shell.classList.add('open') }, icon('menu')),
-    h('div', { class: 'brand' }, store.salonName()));
-  appEl.replaceChildren(shell);
+    logo, h('div', { class: 'brand' }, name), h('div', { class: 'grow' }), h('div', { class: 'user' }, userBtn, menu));
+
+  appEl.replaceChildren(header, shell);
   shell.append(side, h('div', { class: 'backdrop', onclick: closeDrawer }),
-    h('div', { class: 'content' }, bar, h('div', { id: 'banner-root' }), h('main', { id: 'main', class: 'main' })));
+    h('div', { class: 'content' }, h('div', { id: 'banner-root' }), h('main', { id: 'main', class: 'main' })));
   backupBanner();
 }
 
