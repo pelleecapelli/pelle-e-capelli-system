@@ -72,7 +72,7 @@ export async function mount(root, { arg } = {}) {
   }
 
   // ---- 3 date & time ----
-  const dateInput = h('input', { type: 'date', value: S.date, min: todayKey(), onchange: () => { S.date = dateInput.value || todayKey(); replan(); } });
+  const dateInput = h('input', { type: 'date', value: S.date, min: todayKey(), onchange: () => { S.date = dateInput.value || todayKey(); S.pickFirst = true; replan(); } });
   // time picker: a grid of slot buttons (taken times are greyed out once services are chosen)
   const slotGrid = h('div', { class: 'time-grid', role: 'group', 'aria-label': 'Start time' });
   function drawSlots() {
@@ -87,6 +87,7 @@ export async function mount(root, { arg } = {}) {
     setKids(slotGrid, ...btns);
   }
   const slotMsg = h('div', { class: 'slot-msg' });
+  const suggestBox = h('div', { class: 'suggest' });
 
   // ---- 4 services ----
   const picker = h('select', { 'aria-label': 'Add a service', onchange: addFromPicker });
@@ -187,7 +188,17 @@ export async function mount(root, { arg } = {}) {
         if (end <= closeMs && assignTechnicians(lines, ctx2).ok) S.free.add(minutesToTime(m));
       }
     }
-    drawSlots(); renderCart(); renderSlotMsg(); renderSummary();
+    if (S.pickFirst && S.free && S.free.size && !S.free.has(S.time)) { S.time = [...S.free][0]; S.pickFirst = false; return replan(); }
+    S.pickFirst = false;
+    drawSlots(); renderSuggest(); renderCart(); renderSlotMsg(); renderSummary();
+  }
+  function renderSuggest() {
+    if (!S.cart.length) return setKids(suggestBox, h('p', { class: 'hint' }, 'Add the services first, then the available times for the chosen date appear here.'));
+    if (!S.free) return setKids(suggestBox);
+    const times = [...S.free].slice(0, 4);
+    if (!times.length) return setKids(suggestBox, h('p', { class: 'hint error' }, 'No time is free on this date for these services. Try another date.'));
+    setKids(suggestBox, h('div', { class: 'chips' }, h('strong', {}, 'Suggested: '),
+      ...times.map(t => h('button', { type: 'button', class: 'chip', onclick: () => { S.time = t; replan(); } }, t))));
   }
   function renderSlotMsg() {
     if (!S.cart.length) return setKids(slotMsg);
@@ -307,20 +318,21 @@ export async function mount(root, { arg } = {}) {
     h('div', { class: 'booking-grid' },
       h('div', { class: 'col' },
         h('section', { class: 'card' },
-          h('h3', {}, '1 · Customer'),
+          h('h3', {}, '1 · Customer & where'),
           h('div', { class: 'grid2' }, field('Mobile number *', phone), field('First name *', first)),
           custBadge,
           h('div', { class: 'grid2' }, field('Last name', last), field('Email', email)),
-          field('Booking notes', notes)),
+          field('Booking notes', notes),
+          h('div', { class: 'segmented where' }, locBtns), addrBox),
         h('section', { class: 'card' },
-          h('h3', {}, '2 · Where, date & time'),
-          h('div', { class: 'segmented' }, locBtns), addrBox,
-          h('div', { class: 'field' }, field('Date', dateInput)),
+          h('h3', {}, '2 · Services'),
+          picker, cartBox),
+        h('section', { class: 'card' },
+          h('h3', {}, '3 · Date & time'),
+          field('Date', dateInput),
+          suggestBox,
           h('div', { class: 'field' }, h('span', {}, 'Start time'), slotGrid),
-          slotMsg),
-        h('section', { class: 'card' },
-          h('h3', {}, '3 · Services'),
-          picker, cartBox)),
+          slotMsg)),
       h('div', { class: 'col sticky' }, summary)));
   [building, unit, contact].forEach(el => el.addEventListener('input', renderSummary));
   renderPicker(); syncLoc(); await replan();

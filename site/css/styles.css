@@ -155,3 +155,5 @@ fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 .5rem;
 .time-btn:hover { border-color: var(--navy); } .time-btn.active { background: var(--navy); color: #fff; border-color: var(--navy); }
 .time-btn.taken { color: #aab; background: #f1f2f6; text-decoration: line-through; }
 .time-btn.taken.active { background: #b42318; color: #fff; text-decoration: none; }
+
+.segmented.where { margin-top: .75rem; display: flex; width: fit-content; } .suggest { margin: .25rem 0 .5rem; } .suggest .hint { margin: 0; }
