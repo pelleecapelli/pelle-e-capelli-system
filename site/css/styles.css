@@ -493,3 +493,5 @@ fieldset .check { width: auto; display: flex; }
 .rep-delta { font-style: normal; font-size: .75rem; color: var(--muted); margin-top: .15rem; } .rep-delta.up { color: #17653f; } .rep-delta.down { color: #b42318; }
 .rep-tbl tfoot td { font-weight: 700; border-top: 2px solid var(--navy, #1a1a2e); } .rep-barcol { width: 22%; } .rep-bar { height: 10px; border-radius: 5px; background: var(--navy, #1a1a2e); opacity: .85; } .rep-none { text-align: center; color: var(--muted); padding: 1.2rem; }
 @media (max-width: 900px) { .rep-grid { grid-template-columns: 1fr; } .rep-list { display: none; } .rep-pick { display: block; } .rep-barcol { display: none; } }
+
+.rep-tbl td, .rp-tbl td { white-space: pre-line; }

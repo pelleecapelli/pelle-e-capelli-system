@@ -12,6 +12,9 @@ begin
       select jsonb_agg(jsonb_build_object('id', b.id, 'ref', b.ref, 'day', (b.completed_at at time zone 'Asia/Dubai')::date, 'customer_id', b.customer_id,
                'customer', b.customer_name, 'phone', c.phone, 'location', b.location, 'subtotal', t.subtotal, 'discount', t.discount, 'vat', t.vat, 'total', t.total,
                'tips', (select coalesce(sum(k.amount), 0) from booking_tips k where k.booking_id = b.id),
+               'technicians', (select string_agg(distinct te.name, ', ') from booking_lines l join technicians te on te.id = l.technician_id where l.booking_id = b.id and l.status = 'active'),
+               'pay', (select coalesce(jsonb_agg(jsonb_build_object('method', x.method, 'amount', x.amt) order by x.method), '[]'::jsonb) from (select method, sum(amount) amt from booking_payments where booking_id = b.id group by 1) x),
+               'tips_by', (select coalesce(jsonb_agg(jsonb_build_object('technician', te2.name, 'amount', k.amt) order by te2.name), '[]'::jsonb) from (select technician_id, sum(amount) amt from booking_tips where booking_id = b.id group by 1) k join technicians te2 on te2.id = k.technician_id),
                'prior', exists (select 1 from bookings o where o.customer_id = b.customer_id and o.status = 'Completed' and o.completed_at < v_from)) order by b.completed_at)
         from bookings b left join customers c on c.id = b.customer_id cross join lateral public.booking_totals(b.id) t
        where b.status = 'Completed' and b.completed_at >= v_from and b.completed_at < v_to), '[]'::jsonb),
