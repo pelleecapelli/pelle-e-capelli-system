@@ -1,9 +1,15 @@
-import { state, daySummary, closeDay, reopenDay, fetchClose, salonName } from '../store.js?v=202612112139';
-import { h, toast, errMsg, money, confirmDialog, downloadCSV } from '../ui.js?v=202612112139';
-import { CONFIG } from '../config.js?v=202612112139';
-import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612112139';
+import { state, daySummary, closeDay, reopenDay, fetchClose, salonName } from '../store.js?v=202612112142';
+import { h, toast, errMsg, money, confirmDialog, downloadCSV } from '../ui.js?v=202612112142';
+import { CONFIG } from '../config.js?v=202612112142';
+import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612112142';
 
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
+const tipsOf = j => (Array.isArray(j.tips) ? j.tips : []);
+const payOf = j => (Array.isArray(j.pay) ? j.pay : []);
+const tipSum = j => tipsOf(j).reduce((n, t) => n + Number(t.amount || 0), 0);
+const fm = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const payText = j => { const p = payOf(j); return p.length === 1 ? p[0].method : p.map(x => `${x.method} ${fm(x.amount)}`).join('; '); };
+const tipText = j => tipsOf(j).map(t => `${t.technician} ${fm(t.amount)}`).join('; ');
 const hhmm = iso => (iso ? timeKey(new Date(iso)) : '');
 
 // Close the day: open items first, then the report. Closing locks a snapshot management can download.
@@ -24,8 +30,8 @@ export async function mount(root, { arg } = {}) {
   const methodRows = (list, cls = '') => (list.length ? list.map(p => h('tr', {}, h('td', {}, p.method), h('td', { class: 'num' }, money(p.amount)))) : [h('tr', {}, h('td', { colspan: 2, class: 'muted' }, 'None'))]);
 
   function csvRows() {
-    const s = S.s, rows = [[salonName(), `Daily close ${S.day}`], [], ['Completed job cards'], ['Ref', 'Customer', 'Type', 'Completed', 'Technicians', 'Subtotal', 'Discount', 'VAT', 'Total', 'Invoice no', 'Tips']];
-    for (const j of s.jobs) rows.push([j.ref, j.customer, j.location, hhmm(j.completed_at), j.technicians, j.subtotal, j.discount, j.vat, j.total, j.invoice || '', j.tips || 0]);
+    const s = S.s, rows = [[salonName(), `Daily close ${S.day}`], [], ['Completed job cards'], ['Ref', 'Customer', 'Type', 'Completed', 'Technicians', 'Subtotal', 'Discount', 'VAT', 'Total', 'Invoice no', 'Payment', 'Tips']];
+    for (const j of s.jobs) rows.push([j.ref, j.customer, j.location, hhmm(j.completed_at), j.technicians, j.subtotal, j.discount, j.vat, j.total, j.invoice || '', payText(j), tipText(j)]);
     rows.push([], ['Payments by method'], ['Method', 'Amount']); s.payments.forEach(p => rows.push([p.method, p.amount]));
     rows.push([], ['Refunds approved'], ['Method', 'Amount']); s.refunds.forEach(p => rows.push([p.method, p.amount]));
     rows.push([], ['Tips collected (not sales)'], ['Technician', 'Method', 'Amount']); s.tips.forEach(t => rows.push([t.technician, t.method, t.amount]));
@@ -46,7 +52,9 @@ export async function mount(root, { arg } = {}) {
     const stamp = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Dubai', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     const foot = `${salonName()} · Daily Close Report · ${S.day}`.replace(/["\\]/g, '');
     const status = S.closed ? `Closed ${new Date(S.closed.closed_at).toLocaleString('en-GB', { timeZone: 'Asia/Dubai', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}` : 'Preview — not closed';
-    const tp = v => (Number(v) > 0 ? f2(v) : '—');
+    const lines = arr => (arr.length ? h('div', {}, arr.map(t => h('div', {}, t))) : '—');
+    const payCell = j => { const p = payOf(j); return p.length === 1 ? p[0].method : lines(p.map(x => `${x.method} ${f2(x.amount)}`)); };
+    const tipCell = j => lines(tipsOf(j).map(t => `${t.technician} ${f2(t.amount)}`));
     const kp = (l, v) => h('div', {}, h('span', {}, l), h('strong', {}, v));
     pr.replaceChildren(h('div', { class: 'rp' },
       h('style', {}, `@page rp { @bottom-left { content: "${foot}"; } }`),
@@ -56,9 +64,9 @@ export async function mount(root, { arg } = {}) {
       h('div', { class: 'rp-st' }, h('span', {}, 'Status: ', h('span', { class: 'rp-badge' }, status), S.closed && S.closed.note ? ` · ${S.closed.note}` : ''), h('span', {}, 'Generated ', h('b', {}, stamp))),
       h('div', { class: 'rp-kp' }, kp('Sales incl. VAT', `AED ${f2(sales)}`), kp('Sales before VAT', `AED ${f2(net)}`), kp('VAT', `AED ${f2(vat)}`), kp('Job cards', String(s.jobs.length))),
       h('h3', {}, 'Sales — completed job cards'),
-      tbl(['Ref', 'Customer', 'Technicians', 'Subtotal', 'Discount', 'VAT', 'Total', 'Tips'],
-        s.jobs.length ? s.jobs.map(j => tr([j.ref, j.customer, j.technicians, f2(j.subtotal), f2(j.discount), f2(j.vat), f2(j.total), tp(j.tips)], 3)) : none(8),
-        s.jobs.length ? h('tr', {}, h('td', { colspan: 3 }, 'Total (AED)'), h('td', { class: 'n' }, f2(sum(s.jobs, j => j.subtotal))), h('td', { class: 'n' }, f2(sum(s.jobs, j => j.discount))), h('td', { class: 'n' }, f2(vat)), h('td', { class: 'n' }, f2(sales)), h('td', { class: 'n' }, tp(sum(s.jobs, j => j.tips)))) : null, 3, false),
+      tbl(['Ref', 'Customer', 'Technicians', 'Payment', 'Subtotal', 'Discount', 'VAT', 'Total', 'Tips'],
+        s.jobs.length ? s.jobs.map(j => h('tr', {}, h('td', {}, j.ref), h('td', {}, j.customer), h('td', {}, j.technicians), h('td', {}, payCell(j)), h('td', { class: 'n' }, f2(j.subtotal)), h('td', { class: 'n' }, f2(j.discount)), h('td', { class: 'n' }, f2(j.vat)), h('td', { class: 'n' }, f2(j.total)), h('td', { class: 'n' }, tipCell(j)))) : none(9),
+        s.jobs.length ? h('tr', {}, h('td', { colspan: 4 }, 'Total (AED)'), h('td', { class: 'n' }, f2(sum(s.jobs, j => j.subtotal))), h('td', { class: 'n' }, f2(sum(s.jobs, j => j.discount))), h('td', { class: 'n' }, f2(vat)), h('td', { class: 'n' }, f2(sales)), h('td', { class: 'n' }, f2(sum(s.jobs, tipSum)))) : null, 4, false),
       h('div', { class: 'rp-page2' },
         h('div', { class: 'rp-two' },
           h('div', {}, h('h3', {}, 'Payments received'), tbl(['Method', 'Amount'], s.payments.length ? s.payments.map(p => tr([p.method, f2(p.amount)])) : none(2), s.payments.length ? tr(['Total (AED)', f2(sum(s.payments, p => p.amount))]) : null)),
@@ -96,8 +104,8 @@ export async function mount(root, { arg } = {}) {
         h('section', { class: 'card' }, h('h3', {}, 'Payments received'), h('table', { class: 'tbl plain' }, h('tbody', {}, methodRows(s.payments)))),
         h('section', { class: 'card' }, h('h3', {}, 'Commission'), h('table', { class: 'tbl plain' }, h('tbody', {}, s.commission.length ? s.commission.map(c => h('tr', {}, h('td', {}, c.technician), h('td', { class: 'num' }, money(c.revenue)), h('td', {}, c.met ? h('span', { class: 'pill ok' }, 'quota reached') : h('span', { class: 'pill' }, 'below quota')), h('td', { class: 'num' }, money(c.commission)))) : [h('tr', {}, h('td', { class: 'muted' }, 'No completed work'))])))),
       s.jobs.length ? h('section', { class: 'card' }, h('h3', {}, 'Completed job cards'), h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' },
-        h('thead', {}, h('tr', {}, ['Ref', 'Customer', 'Technicians', 'Completed', 'Invoice', 'Total', 'Tips'].map((t, i) => h('th', { class: i >= 5 ? 'num' : '' }, t)))),
-        h('tbody', {}, s.jobs.map(j => h('tr', {}, h('td', {}, j.ref), h('td', {}, j.customer), h('td', {}, j.technicians), h('td', {}, hhmm(j.completed_at)), h('td', {}, j.invoice || '—'), h('td', { class: 'num' }, money(j.total)), h('td', { class: 'num' }, Number(j.tips) > 0 ? money(j.tips) : '—'))))))) : null);
+        h('thead', {}, h('tr', {}, ['Ref', 'Customer', 'Technicians', 'Payment', 'Completed', 'Invoice', 'Total', 'Tips'].map((t, i) => h('th', { class: i >= 6 ? 'num' : '' }, t)))),
+        h('tbody', {}, s.jobs.map(j => h('tr', {}, h('td', {}, j.ref), h('td', {}, j.customer), h('td', {}, j.technicians), h('td', {}, payText(j) || '—'), h('td', {}, hhmm(j.completed_at)), h('td', {}, j.invoice || '—'), h('td', { class: 'num' }, money(j.total)), h('td', { class: 'num' }, tipsOf(j).length ? h('div', {}, tipsOf(j).map(t => h('div', {}, `${t.technician} ${fm(t.amount)}`))) : '—'))))))) : null);
 
     const acts = [
       h('button', { class: 'btn', type: 'button', onclick: () => downloadCSV(`daily-close-${S.day}.csv`, csvRows()) }, 'Download CSV'),

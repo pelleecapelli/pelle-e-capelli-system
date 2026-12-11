@@ -1,4 +1,4 @@
--- Patch 08: the daily close report lists the tips received on each job card.
+-- Patch 08: the daily close report lists the tips (per technician) and the payment methods of each job card.
 -- Safe to run more than once.
 
 create or replace function public.day_summary(p_day date)
@@ -28,7 +28,8 @@ begin
     'jobs', coalesce((
       select jsonb_agg(jsonb_build_object('ref', b.ref, 'customer', b.customer_name, 'location', b.location, 'completed_at', b.completed_at,
                        'subtotal', t.subtotal, 'discount', t.discount, 'vat', t.vat, 'total', t.total, 'invoice', b.external_invoice_no,
-                       'tips', (select coalesce(sum(k.amount), 0) from booking_tips k where k.booking_id = b.id),
+                       'tips', (select coalesce(jsonb_agg(jsonb_build_object('technician', te2.name, 'amount', k.amt) order by te2.name), '[]'::jsonb) from (select technician_id, sum(amount) amt from booking_tips where booking_id = b.id group by 1) k join technicians te2 on te2.id = k.technician_id),
+                       'pay', (select coalesce(jsonb_agg(jsonb_build_object('method', x.method, 'amount', x.amt) order by x.method), '[]'::jsonb) from (select method, sum(amount) amt from booking_payments where booking_id = b.id group by 1) x),
                        'technicians', (select string_agg(distinct te.name, ', ') from booking_lines l join technicians te on te.id = l.technician_id where l.booking_id = b.id and l.status = 'active')) order by b.completed_at)
         from bookings b cross join lateral public.booking_totals(b.id) t
        where b.status = 'Completed' and b.completed_at >= v_from and b.completed_at < v_to), '[]'::jsonb),
