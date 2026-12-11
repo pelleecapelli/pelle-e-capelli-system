@@ -1,7 +1,7 @@
-import { state, reportData, commissionDays, receptionBonusDays, salonName } from '../store.js?v=202612112209';
-import { h, toast, errMsg, downloadCSV, setKids } from '../ui.js?v=202612112209';
-import { todayKey, addDays, startOfWeek, fmtDay } from '../logic.js?v=202612112209';
-import { printDoc } from '../printdoc.js?v=202612112209';
+import { state, reportData, commissionDays, receptionBonusDays, salonName } from '../store.js?v=202612112213';
+import { h, toast, errMsg, downloadCSV, setKids } from '../ui.js?v=202612112213';
+import { todayKey, addDays, startOfWeek, fmtDay } from '../logic.js?v=202612112213';
+import { printDoc } from '../printdoc.js?v=202612112213';
 
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 const num = v => Number(v || 0);
@@ -39,7 +39,7 @@ const REPORTS = [
     const perf = names.map(n => { const a = tech.tables[0].rows.find(r => r[0] === n), c = com.tables[0].rows.find(r => r[0] === n); return [n, a ? a[1] : 0, a ? a[3] : 0, c ? c[4] : 0, c ? c[5] : 0, a ? a[5] : 0]; });
     return { kpis: sales.kpis.slice(0, 3).concat([kpiM('Tips collected', sum(d.tips, t => t.amount))]),
       tables: [{ ...sales.tables[0], title: 'Summary by day' }, { ...cat.tables[0], title: 'Sales by category' },
-        { title: `Job cards — all completed (${d.jobs.length})`, cols: [['Date', 'd'], ['Ref'], ['Customer'], ['Technicians'], ['Payment'], ['Subtotal', 'm'], ['Discount', 'm'], ['VAT', 'm'], ['Total', 'm'], ['Tips']], rows: jobRows, long: true,
+        { title: `Job cards — all completed (${d.jobs.length})`, cols: [['Date', 'd'], ['Ref'], ['Customer'], ['Technicians'], ['Payment'], ['Subtotal', 'm'], ['Discount', 'm'], ['VAT', 'm'], ['Total', 'm'], ['Tips']], rows: jobRows, pageBreak: true,
           foot: jobRows.length ? ['Total', '', '', '', '', sum(d.jobs, j => j.subtotal), sum(d.jobs, j => j.discount), sum(d.jobs, j => j.vat), sum(d.jobs, j => j.total), sum(d.jobs, j => j.tips)] : null },
         { ...pay.tables[0], pageBreak: true, side: true }, { ...pay.tables[2], title: 'Refunds', side: true }, { ...com.tables[1], side: true },
         { title: 'Technician performance & commission', cols: [['Technician'], ['Job cards', 'n'], ['Revenue', 'm'], ['Days quota reached', 'n'], ['Commission', 'm'], ['Tips', 'm']], rows: perf, foot: perf.length ? ['Total', sum(perf, r => r[1]), sum(perf, r => r[2]), sum(perf, r => r[3]), sum(perf, r => r[4]), sum(perf, r => r[5])] : null },

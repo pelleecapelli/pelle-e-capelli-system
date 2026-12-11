@@ -1,16 +1,22 @@
 // Shared A4 landscape report layout (letterhead, key figures, tables, sign-off) used by the Reports page.
-import { h } from './ui.js?v=202612112209';
-import { CONFIG } from './config.js?v=202612112209';
-import { salonName } from './store.js?v=202612112209';
+import { h } from './ui.js?v=202612112213';
+import { CONFIG } from './config.js?v=202612112213';
+import { salonName } from './store.js?v=202612112213';
 
 export function printDoc({ title, subtitle, kpis = [], sections = [], note = '', fileName, signoff = false }) {
   const pr = document.getElementById('print-root');
   const stamp = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Dubai', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const foot = `${salonName()} · ${title} · ${subtitle}`.replace(/["\\\\]/g, '');
-  const tbl = s => h('table', { class: 'rp-tbl' + (s.rows.length < 25 ? ' keep' : '') },
-    h('thead', {}, h('tr', {}, s.cols.map(c => h('th', { class: c.num ? 'n' : '' }, c.t)))),
-    h('tbody', {}, s.rows.length ? s.rows.map(r => h('tr', {}, r.map((v, i) => h('td', { class: s.cols[i].num ? 'n' : '' }, v)))) : [h('tr', {}, h('td', { colspan: s.cols.length, class: 'rp-muted' }, 'No data'))]),
-    s.foot ? h('tfoot', {}, h('tr', {}, s.foot.map((v, i) => h('td', { class: s.cols[i].num ? 'n' : '' }, v)))) : null);
+  const rowEl = (s, r) => h('tr', {}, r.map((v, i) => h('td', { class: s.cols[i].num ? 'n' : '' }, v)));
+  const tbl = s => {
+    const head = h('thead', {}, h('tr', {}, s.cols.map(c => h('th', { class: c.num ? 'n' : '' }, c.t))));
+    const empty = [h('tr', {}, h('td', { colspan: s.cols.length, class: 'rp-muted' }, 'No data'))];
+    if (s.rows.length < 25) return h('table', { class: 'rp-tbl keep' }, head, h('tbody', {}, s.rows.length ? s.rows.map(r => rowEl(s, r)) : empty), s.foot ? h('tfoot', {}, rowEl(s, s.foot)) : null);
+    // long table: the last rows travel together with the total row so the total never sits alone on a page
+    const tail = 3, foot = s.foot ? h('tr', { class: 'rp-foot' }, s.foot.map((v, i) => h('td', { class: s.cols[i].num ? 'n' : '' }, v))) : null;
+    return h('table', { class: 'rp-tbl' }, head, h('tbody', {}, s.rows.slice(0, -tail).map(r => rowEl(s, r))), h('tbody', { class: 'rp-last' }, s.rows.slice(-tail).map(r => rowEl(s, r)), foot));
+  };
+
   // sections flagged side:true sit next to each other; pageBreak:true starts a new page
   const layout = list => {
     const out = []; let row = null;

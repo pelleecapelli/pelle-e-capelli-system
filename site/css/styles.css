@@ -495,3 +495,5 @@ fieldset .check { width: auto; display: flex; }
 @media (max-width: 900px) { .rep-grid { grid-template-columns: 1fr; } .rep-list { display: none; } .rep-pick { display: block; } .rep-barcol { display: none; } }
 
 .rep-tbl td, .rp-tbl td { white-space: pre-line; }
+
+.rp-tbl tbody.rp-last { break-inside: avoid; } .rp-tbl tr.rp-foot td { font-weight: 700; border-top: 1.5px solid #1b2a4a; border-bottom: 0; background: #fff; }
