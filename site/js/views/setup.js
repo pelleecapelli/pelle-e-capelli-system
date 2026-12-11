@@ -1,9 +1,9 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
   fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget,
-} from '../store.js?v=202612112016';
-import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf } from '../ui.js?v=202612112016';
-import { WEEKDAYS, todayKey } from '../logic.js?v=202612112016';
+} from '../store.js?v=202612112024';
+import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf } from '../ui.js?v=202612112024';
+import { WEEKDAYS, todayKey } from '../logic.js?v=202612112024';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));
@@ -108,20 +108,28 @@ export async function mount(root) {
     const q = h('input', { type: 'search', placeholder: 'Search services…', 'aria-label': 'Search services' });
     const count = h('span', { class: 'muted small' });
     const box = h('div', { class: 'skill-list' });
+    const sel = h('div', { class: 'skill-sel' });
+    const byId = new Map(list.map(x => [x.id, x]));
+    function drawSel() {
+      count.textContent = `${picked.size} of ${list.length} selected`;
+      const items = [...picked].map(id => byId.get(id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+      setKids(sel, items.length ? [h('div', { class: 'skill-sel-h' }, 'Selected', h('button', { type: 'button', class: 'linkbtn', onclick: () => { picked.clear(); draw(); } }, 'Clear all')),
+        h('div', { class: 'skill-chips' }, items.map(x => h('button', { type: 'button', class: 'skill-chip', title: 'Remove', onclick: () => { picked.delete(x.id); draw(); } }, x.name, h('span', { 'aria-hidden': 'true' }, ' ✕'))))] : [h('p', { class: 'hint' }, 'Nothing selected yet. Search and tick services below.')]);
+    }
     const norm = x => x.toLowerCase();
     const visible = () => list.filter(s => !q.value.trim() || norm(`${s.name} ${s.code} ${s.category}`).includes(norm(q.value.trim())));
     function draw() {
       const vis = visible(), cats = new Map();
       vis.forEach(sv => { if (!cats.has(sv.category)) cats.set(sv.category, []); cats.get(sv.category).push(sv); });
-      count.textContent = `${picked.size} of ${list.length} selected`;
+      drawSel();
       setKids(box, vis.length ? [...cats].map(([cat, items]) => h('div', { class: 'skill-cat' },
         h('div', { class: 'skill-cat-h' }, cat, h('button', { type: 'button', class: 'linkbtn', onclick: () => { const all = items.every(i => picked.has(i.id)); items.forEach(i => (all ? picked.delete(i.id) : picked.add(i.id))); draw(); } }, items.every(i => picked.has(i.id)) ? 'Clear' : 'Select all')),
-        items.map(sv => { const c = h('input', { type: 'checkbox', checked: picked.has(sv.id), onchange: () => { if (c.checked) picked.add(sv.id); else picked.delete(sv.id); count.textContent = `${picked.size} of ${list.length} selected`; } }); return h('label', { class: 'check' }, c, h('span', {}, sv.name, h('span', { class: 'muted small' }, ` ${sv.code}`))); })))
+        items.map(sv => { const c = h('input', { type: 'checkbox', checked: picked.has(sv.id), onchange: () => { if (c.checked) picked.add(sv.id); else picked.delete(sv.id); drawSel(); } }); return h('label', { class: 'check' }, c, h('span', {}, sv.name, h('span', { class: 'muted small' }, ` ${sv.code}`))); })))
         : [h('p', { class: 'hint' }, 'No services match.')]);
     }
     q.addEventListener('input', draw);
     draw();
-    return h('div', { class: 'stack' }, q,
+    return h('div', { class: 'stack' }, sel, q,
       h('div', { class: 'row gap spread' }, count, h('span', {},
         h('button', { type: 'button', class: 'linkbtn', onclick: () => { visible().forEach(i => picked.add(i.id)); draw(); } }, 'Select all shown'), ' · ',
         h('button', { type: 'button', class: 'linkbtn', onclick: () => { visible().forEach(i => picked.delete(i.id)); draw(); } }, 'Clear shown'))),

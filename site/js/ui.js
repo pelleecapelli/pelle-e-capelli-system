@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js?v=202612112016';
+import { CONFIG } from './config.js?v=202612112024';
 
 // Tiny DOM builder. Text is always inserted as text nodes (never innerHTML),
 // so customer names and notes can't inject markup.
@@ -67,7 +67,8 @@ export function openModal(title, body, actions = [], { onClose } = {}) {
     onClose?.();
   };
   const onKey = e => { if (e.key === 'Escape') close(); };
-  const overlay = h('div', { class: 'overlay', onclick: e => { if (e.target === overlay) close(); } },
+  let downOnBackdrop = false; // selecting text and releasing the mouse outside must not close the pop-up
+  const overlay = h('div', { class: 'overlay', onmousedown: e => { downOnBackdrop = e.target === overlay; }, ontouchstart: e => { downOnBackdrop = e.target === overlay; }, onclick: e => { if (e.target === overlay && downOnBackdrop) close(); downOnBackdrop = false; } },
     h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
       h('div', { class: 'modal-head' }, h('h3', {}, title),
         h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: close }, '✕')),

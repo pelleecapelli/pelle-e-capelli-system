@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612112016';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612112016';
+import { CONFIG } from './config.js?v=202612112024';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612112024';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -252,4 +252,24 @@ export async function staffAdmin(action, payload = {}) {
   }
   if (data?.error) throw new Error(data.error);
   return data;
+}
+
+// ---- roster (day-by-day overrides of the weekly pattern) -------------------
+export async function fetchOverrides(from, to) {
+  return ok(await sb.from('roster_overrides').select('*').gte('work_date', from).lte('work_date', to));
+}
+// working = true/false sets an override; working = null goes back to the weekly pattern
+export async function setOverride({ techId = null, profileId = null, date, working, note = null }) {
+  const col = techId ? 'technician_id' : 'profile_id', id = techId || profileId;
+  const mine = o => o[col] === id && o.work_date === date;
+  if (working === null) {
+    ok(await sb.from('roster_overrides').delete().eq(col, id).eq('work_date', date));
+    state.overrides = (state.overrides || []).filter(o => !mine(o));
+    return;
+  }
+  const existing = (state.overrides || []).find(mine);
+  const row = ok(existing
+    ? await sb.from('roster_overrides').update({ working, note: note || null }).eq('id', existing.id).select().single()
+    : await sb.from('roster_overrides').insert({ [col]: id, work_date: date, working, note: note || null }).select().single());
+  state.overrides = [...(state.overrides || []).filter(o => !mine(o)), row];
 }
