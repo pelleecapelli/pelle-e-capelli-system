@@ -73,7 +73,19 @@ export async function mount(root, { arg } = {}) {
 
   // ---- 3 date & time ----
   const dateInput = h('input', { type: 'date', value: S.date, min: todayKey(), onchange: () => { S.date = dateInput.value || todayKey(); replan(); } });
-  const timeInput = h('input', { type: 'time', value: S.time, step: state.settings.slot_minutes * 60, onchange: () => { S.time = timeInput.value || S.time; replan(); } });
+  // time picker: a grid of slot buttons (taken times are greyed out once services are chosen)
+  const slotGrid = h('div', { class: 'time-grid', role: 'group', 'aria-label': 'Start time' });
+  function drawSlots() {
+    const open = minutesOf(state.settings.open_time), close = minutesOf(state.settings.close_time), step = state.settings.slot_minutes;
+    const btns = [];
+    for (let m = open; m < close; m += step) {
+      const t = minutesToTime(m);
+      const free = S.free ? S.free.has(t) : true;
+      btns.push(h('button', { type: 'button', class: `time-btn${t === S.time ? ' active' : ''}${free ? '' : ' taken'}`, title: free ? '' : 'Not available for these services',
+        onclick: () => { S.time = t; replan(); } }, t));
+    }
+    setKids(slotGrid, ...btns);
+  }
   const slotMsg = h('div', { class: 'slot-msg' });
 
   // ---- 4 services ----
@@ -164,14 +176,25 @@ export async function mount(root, { arg } = {}) {
         if (!r.exact && !wd.includes(new Date(S.date).getUTCDay()) && !r.alts.length) S.reason += ' Try another date.';
       }
     }
-    renderCart(); renderSlotMsg(); renderSummary();
+    S.free = null;
+    if (S.cart.length && !S.reason.startsWith('Choose the area')) {
+      const ctx2 = { technicians: state.technicians, techServices: state.techServices, busy: S.blocks, loc: S.loc,
+        travel: state.areas.find(a => a.id === area.value)?.travel_mins ?? 0, buffer: state.settings.buffer_minutes, works: worksOn, date: S.date };
+      const closeMs = toDate(S.date, state.settings.close_time.slice(0, 5)).getTime();
+      S.free = new Set();
+      for (let m = minutesOf(state.settings.open_time); m < minutesOf(state.settings.close_time); m += state.settings.slot_minutes) {
+        const { lines, end } = expandCart(S.cart, S.loc, toDate(S.date, minutesToTime(m)).getTime());
+        if (end <= closeMs && assignTechnicians(lines, ctx2).ok) S.free.add(minutesToTime(m));
+      }
+    }
+    drawSlots(); renderCart(); renderSlotMsg(); renderSummary();
   }
   function renderSlotMsg() {
     if (!S.cart.length) return setKids(slotMsg);
     if (S.plan) return setKids(slotMsg, h('p', { class: 'ok' }, `✓ ${S.time} is free`));
     setKids(slotMsg, h('p', { class: 'hint error' }, `${S.time} doesn't work: ${S.reason}`),
       S.alts.length ? h('div', { class: 'chips' }, h('span', { class: 'muted' }, 'Nearest free times: '),
-        ...S.alts.map(a => h('button', { type: 'button', class: 'chip', onclick: () => { S.time = a.time; timeInput.value = a.time; replan(); } }, a.time))) : null);
+        ...S.alts.map(a => h('button', { type: 'button', class: 'chip', onclick: () => { S.time = a.time; replan(); } }, a.time))) : null);
   }
 
   // ---- summary & submit ----
@@ -263,7 +286,7 @@ export async function mount(root, { arg } = {}) {
       phone.value = b.customers?.phone || ''; phone.disabled = first.disabled = last.disabled = true;
       notes.value = b.notes || '';
       area.value = b.area_id || ''; building.value = b.addr_building || ''; unit.value = b.addr_unit || ''; contact.value = b.addr_contact || '';
-      dateInput.value = S.date; timeInput.value = S.time; dateInput.removeAttribute('min');
+      dateInput.value = S.date; dateInput.removeAttribute('min');
       const lines = (b.booking_lines || []).filter(l => l.status === 'active').sort((x, y) => x.group_no - y.group_no);
       const groups = new Map();
       for (const l of lines) groups.set(l.group_no, [...(groups.get(l.group_no) || []), l]);
@@ -290,13 +313,13 @@ export async function mount(root, { arg } = {}) {
           h('div', { class: 'grid2' }, field('Last name', last), field('Email', email)),
           field('Booking notes', notes)),
         h('section', { class: 'card' },
-          h('h3', {}, '2 · Where'),
-          h('div', { class: 'segmented' }, locBtns), addrBox),
+          h('h3', {}, '2 · Where, date & time'),
+          h('div', { class: 'segmented' }, locBtns), addrBox,
+          h('div', { class: 'field' }, field('Date', dateInput)),
+          h('div', { class: 'field' }, h('span', {}, 'Start time'), slotGrid),
+          slotMsg),
         h('section', { class: 'card' },
-          h('h3', {}, '3 · Date & time'),
-          h('div', { class: 'grid2' }, field('Date', dateInput), field('Start time', timeInput)), slotMsg),
-        h('section', { class: 'card' },
-          h('h3', {}, '4 · Services'),
+          h('h3', {}, '3 · Services'),
           picker, cartBox)),
       h('div', { class: 'col sticky' }, summary)));
   [building, unit, contact].forEach(el => el.addEventListener('input', renderSummary));
