@@ -1,0 +1,159 @@
+import { CONFIG } from './config.js';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js';
+
+export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true },
+});
+
+// Shared app state: who is logged in + reference data loaded once after login
+export const state = {
+  user: null, profile: null,
+  settings: null, technicians: [], services: [], combos: [], comboItems: [], areas: [], overrides: [],
+  techServices: new Map(),   // technician id -> Set(service id)
+  prefill: null,             // set by the calendar to pre-fill the booking form
+};
+
+const ok = ({ data, error }) => { if (error) throw error; return data; };
+
+export const isFrontDesk = () => ['reception', 'manager'].includes(state.profile?.role);
+export const techName = id => state.technicians.find(t => t.id === id)?.name || '—';
+export const salonName = () => state.settings?.salon_name || CONFIG.SALON_NAME;
+
+// ---- auth -----------------------------------------------------------------
+export async function signIn(email, password) {
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+  state.user = data.user;
+}
+export async function signOut() { await sb.auth.signOut(); state.user = null; state.profile = null; }
+export async function getSessionUser() {
+  const { data } = await sb.auth.getSession();
+  state.user = data.session?.user || null;
+  return state.user;
+}
+export async function loadProfile() {
+  state.profile = ok(await sb.from('profiles').select('*').eq('user_id', state.user.id).maybeSingle());
+  return state.profile;
+}
+
+// ---- reference data -------------------------------------------------------
+export async function loadReference() {
+  const [s, t, sv, ts, cb, ci, ar, ro] = await Promise.all([
+    sb.from('settings').select('*').eq('id', 1).single(),
+    sb.from('technicians').select('*').order('name'),
+    sb.from('services').select('*').order('category').order('name'),
+    sb.from('technician_services').select('technician_id,service_id'),
+    sb.from('combos').select('*').order('name'),
+    sb.from('combo_items').select('combo_id,service_id,position'),
+    sb.from('areas').select('*').order('name'),
+    sb.from('roster_overrides').select('*').gte('work_date', dateKey(new Date(Date.now() - 86400000))),
+  ]);
+  state.settings = ok(s);
+  state.technicians = ok(t);
+  state.services = ok(sv);
+  state.combos = ok(cb);
+  state.comboItems = ok(ci);
+  state.areas = ok(ar);
+  state.overrides = ok(ro);
+  state.techServices = new Map();
+  for (const r of ok(ts)) {
+    if (!state.techServices.has(r.technician_id)) state.techServices.set(r.technician_id, new Set());
+    state.techServices.get(r.technician_id).add(r.service_id);
+  }
+}
+// Does this technician work on this date? Day override beats the weekly pattern.
+export function worksOn(techId, dateStr) {
+  const ov = (state.overrides || []).find(o => o.technician_id === techId && o.work_date === dateStr);
+  if (ov) return ov.working;
+  const t = state.technicians.find(x => x.id === techId);
+  return !!t && t.active && (t.working_days || []).includes(weekdayOf(dateStr));
+}
+export const comboParts = combo => state.comboItems.filter(i => i.combo_id === combo.id)
+  .sort((a, b) => a.position - b.position).map(i => state.services.find(s => s.id === i.service_id)).filter(Boolean);
+
+// ---- bookings -------------------------------------------------------------
+const BOOKING_SELECT = '*, booking_lines(*), customers(phone,email)';
+
+export async function fetchBookings({ from, to, technicianId } = {}) {
+  const q = sb.from('bookings').select(BOOKING_SELECT).gte('start_at', from).lt('start_at', to).order('start_at');
+  const rows = ok(await q);
+  return technicianId ? rows.filter(b => (b.booking_lines || []).some(l => l.technician_id === technicianId)) : rows;
+}
+export async function fetchBooking(id) {
+  return ok(await sb.from('bookings').select(BOOKING_SELECT).eq('id', id).single());
+}
+export async function searchBookings(term) {
+  const t = term.replace(/[%,()*]/g, ' ').trim();
+  return ok(await sb.from('bookings').select(BOOKING_SELECT)
+    .or(`ref.ilike.%${t}%,customer_name.ilike.%${t}%`).order('start_at', { ascending: false }).limit(40));
+}
+export async function fetchCustomerBookings(customerId) {
+  return ok(await sb.from('bookings').select('*, booking_lines(*)').eq('customer_id', customerId)
+    .order('start_at', { ascending: false }).limit(100));
+}
+// Technician time already blocked around a day (ms ranges), used to plan free slots
+export async function fetchDayBlocks(date, excludeBookingId = null) {
+  const [from, to] = dayRange(date);
+  const pad = 6 * 3600000;
+  const rows = ok(await sb.from('booking_blocks').select('booking_id,technician_id,block_start,block_end')
+    .eq('active', true).gte('block_end', new Date(new Date(from).getTime() - pad).toISOString()).lt('block_start', new Date(new Date(to).getTime() + pad).toISOString()));
+  return rows.filter(r => r.booking_id !== excludeBookingId)
+    .map(r => ({ technician_id: r.technician_id, s: new Date(r.block_start).getTime(), e: new Date(r.block_end).getTime() }));
+}
+
+const itemsPayload = plan => {
+  const out = []; const seen = new Set();
+  for (const l of plan) {
+    if (seen.has(l.item)) continue; seen.add(l.item);
+    if (l.item.type === 'service') out.push({ type: 'service', service_id: l.service.id, qty: l.qty, technician_id: l.techId });
+    else out.push({ type: 'combo', combo_id: l.item.combo.id, timing: l.item.timing,
+      technicians: Object.fromEntries(plan.filter(x => x.item === l.item).map(x => [x.service.id, x.techId])) });
+  }
+  return out;
+};
+export async function createBooking(f) {
+  return ok(await sb.rpc('create_booking', {
+    p_first: f.first, p_last: f.last || null, p_phone: f.phone, p_email: f.email || null, p_notes: f.notes || null,
+    p_start: new Date(f.start).toISOString(), p_location: f.loc, p_area: f.loc === 'HS' ? f.areaId : null,
+    p_building: f.building || null, p_unit: f.unit || null, p_contact: f.contact || null, p_items: itemsPayload(f.plan),
+  }));
+}
+export async function editBooking(id, f) {
+  return ok(await sb.rpc('edit_booking', {
+    p_id: id, p_start: new Date(f.start).toISOString(), p_location: f.loc, p_area: f.loc === 'HS' ? f.areaId : null,
+    p_building: f.building || null, p_unit: f.unit || null, p_contact: f.contact || null, p_notes: f.notes || null,
+    p_items: itemsPayload(f.plan),
+  }));
+}
+export async function setStatus(id, status, reason = null) {
+  return ok(await sb.rpc('set_booking_status', { p_id: id, p_status: status, p_reason: reason }));
+}
+
+// ---- customers ------------------------------------------------------------
+export async function findCustomerByPhone(phone) {
+  const key = phoneKey(phone);
+  if (key.length < 7) return null;
+  const c = ok(await sb.from('customers').select('*').eq('phone_norm', key).maybeSingle());
+  if (!c) return null;
+  const stats = ok(await sb.from('customer_stats').select('*').eq('customer_id', c.id).maybeSingle());
+  return { ...c, stats };
+}
+export async function listCustomers() {
+  const [cs, st] = await Promise.all([
+    sb.from('customers').select('*').order('name').limit(5000),
+    sb.from('customer_stats').select('*').limit(5000),
+  ]);
+  const stats = new Map(ok(st).map(s => [s.customer_id, s]));
+  return ok(cs).map(c => ({ ...c, stats: stats.get(c.id) || {} }));
+}
+export async function updateCustomer(id, patch) {
+  return ok(await sb.from('customers').update(patch).eq('id', id).select().single());
+}
+
+// ---- setup (manager) ------------------------------------------------------
+export async function saveSettings(patch) { ok(await sb.from('settings').update(patch).eq('id', 1)); }
+export async function saveService(row) { return ok(await sb.from('services').upsert(row).select().single()); }
+export async function saveTechnician(row) { return ok(await sb.from('technicians').upsert(row).select().single()); }
+export async function setTechServices(techId, serviceIds) {
+  ok(await sb.rpc('set_technician_services', { p_tech: techId, p_services: serviceIds }));
+}

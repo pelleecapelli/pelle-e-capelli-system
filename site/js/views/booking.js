@@ -1,0 +1,306 @@
+import {
+  state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchDayBlocks, comboParts, worksOn, techName, salonName,
+} from '../store.js';
+import { h, toast, errMsg, money, debounce, serviceOptions, setKids } from '../ui.js';
+import {
+  todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
+  expandCart, assignTechnicians, suggestTimes, priceFor,
+} from '../logic.js';
+
+// Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
+export async function mount(root, { arg } = {}) {
+  const S = { cart: [], loc: 'IS', date: todayKey(), time: '10:00', customer: null, busy: false, blocks: [], plan: null, alts: [], reason: '', editing: null };
+  const pre = state.prefill; state.prefill = null;
+  if (pre) { S.date = pre.date || S.date; S.time = pre.time || S.time; }
+
+  const field = (label, el) => h('label', { class: 'field' }, h('span', {}, label), el);
+
+  // ---- 1 customer ----
+  const phone = h('input', { type: 'tel', placeholder: 'e.g. 050 123 4567', autocomplete: 'off', oninput: debounce(lookupCustomer, 400) });
+  const first = h('input', { type: 'text', placeholder: 'First name', autocomplete: 'off', oninput: () => renderSummary() });
+  const last = h('input', { type: 'text', placeholder: 'Last name', autocomplete: 'off' });
+  const email = h('input', { type: 'email', placeholder: 'Optional' });
+  const notes = h('input', { type: 'text', placeholder: 'Optional — allergies, preferences…' });
+  const custBadge = h('div', { class: 'cust-badge', hidden: true });
+
+  async function lookupCustomer() {
+    try {
+      const c = await findCustomerByPhone(phone.value);
+      S.customer = c;
+      if (!c) {
+        custBadge.className = 'cust-badge new';
+        custBadge.hidden = phone.value.replace(/\D/g, '').length < 7;
+        custBadge.replaceChildren('New customer — will be added to the database');
+        return;
+      }
+      first.value = c.first_name || ''; last.value = c.last_name || '';
+      if (!email.value.trim() && c.email) email.value = c.email;
+      const st = c.stats || {};
+      custBadge.className = 'cust-badge returning';
+      custBadge.hidden = false;
+      setKids(custBadge,
+        h('strong', {}, `Returning customer · ${st.visits || 0} visit${st.visits === 1 ? '' : 's'}`),
+        st.last_visit ? ` · last visit ${fmtDateTime(st.last_visit)}` : '',
+        st.total_spent ? ` · spent ${money(st.total_spent, 0)}` : '',
+        st.no_shows ? ` · ${st.no_shows} no-show${st.no_shows > 1 ? 's' : ''}` : '',
+        st.late_changes ? ` · ${st.late_changes} late change${st.late_changes > 1 ? 's' : ''}` : '',
+        c.notes ? h('div', { class: 'muted' }, `Note: ${c.notes}`) : null);
+      renderSummary();
+    } catch (e) { toast(errMsg(e), 'error'); }
+  }
+
+  // ---- 2 where ----
+  const locBtns = [['IS', 'In salon'], ['HS', 'Home service']].map(([v, l]) =>
+    h('button', { type: 'button', class: 'seg', 'data-loc': v, onclick: () => setLoc(v) }, l));
+  const area = h('select', { 'aria-label': 'Area', onchange: () => { replan(); } },
+    h('option', { value: '' }, 'Choose area…'), ...state.areas.filter(a => a.active).map(a => h('option', { value: a.id }, `${a.name} · ${a.travel_mins} min travel`)));
+  const building = h('input', { type: 'text', placeholder: 'Building / villa' });
+  const unit = h('input', { type: 'text', placeholder: 'Apartment / landmark' });
+  const contact = h('input', { type: 'tel', placeholder: 'On-site contact (defaults to the customer mobile)' });
+  const addrBox = h('div', { class: 'grid2' }, field('Area *', area), field('Building / villa *', building), field('Apartment / landmark *', unit), field('On-site contact', contact));
+
+  function setLoc(v) {
+    if (v === S.loc) return;
+    const bad = S.cart.filter(it => (it.type === 'service' ? priceFor(it.service, v) : priceFor(it.combo, v)) == null
+      || (it.type === 'combo' && it.parts.some(p => priceFor(p, v) == null)));
+    if (bad.length) { S.cart = S.cart.filter(it => !bad.includes(it)); toast(`Removed: ${bad.map(b => (b.service || b.combo).name).join(', ')} (not offered at home)`, 'info'); }
+    S.loc = v; syncLoc(); renderPicker(); replan();
+  }
+  function syncLoc() {
+    locBtns.forEach(b => b.classList.toggle('active', b.dataset.loc === S.loc));
+    addrBox.hidden = S.loc !== 'HS';
+  }
+
+  // ---- 3 date & time ----
+  const dateInput = h('input', { type: 'date', value: S.date, min: todayKey(), onchange: () => { S.date = dateInput.value || todayKey(); replan(); } });
+  const timeInput = h('input', { type: 'time', value: S.time, step: state.settings.slot_minutes * 60, onchange: () => { S.time = timeInput.value || S.time; replan(); } });
+  const slotMsg = h('div', { class: 'slot-msg' });
+
+  // ---- 4 services ----
+  const picker = h('select', { 'aria-label': 'Add a service', onchange: addFromPicker });
+  const cartBox = h('div', { class: 'svc-lines' });
+  function renderPicker() {
+    setKids(picker, h('option', { value: '' }, '+ Add a service or combo…'),
+      h('optgroup', { label: 'Combos' }, state.combos.filter(c => c.active).map(c => {
+        const p = priceFor(c, S.loc);
+        return h('option', { value: 'c:' + c.id, disabled: p == null }, `${c.code} · ${c.name} · ${p == null ? 'not at home' : money(p, 0)}`);
+      })),
+      ...serviceOptions(state.services, S.loc).map(g => { for (const o of g.querySelectorAll('option')) o.value = 's:' + o.value; return g; }));
+  }
+  function addFromPicker() {
+    const v = picker.value; picker.value = '';
+    if (!v) return;
+    if (v.startsWith('s:')) {
+      const svc = state.services.find(s => s.id === v.slice(2));
+      const ex = S.cart.find(i => i.type === 'service' && i.service.id === svc.id && !i.techId);
+      if (ex) ex.qty++; else S.cart.push({ type: 'service', service: svc, qty: 1, techId: null });
+    } else {
+      const combo = state.combos.find(c => c.id === v.slice(2));
+      S.cart.push({ type: 'combo', combo, parts: comboParts(combo), timing: 'same', techIds: {} });
+    }
+    replan();
+  }
+
+  function techSelect(serviceId, current, onpick, planTech) {
+    const sel = h('select', { class: 'tech-sel', 'aria-label': 'Technician', onchange: () => { onpick(sel.value || null); replan(); } },
+      h('option', { value: '' }, planTech ? `Auto · ${techName(planTech)}` : 'Auto'),
+      ...state.technicians.filter(t => t.active && state.techServices.get(t.id)?.has(serviceId) && (S.loc === 'IS' || t.does_home))
+        .map(t => h('option', { value: t.id }, t.name)));
+    sel.value = current || '';
+    return sel;
+  }
+
+  function renderCart() {
+    if (!S.cart.length) { setKids(cartBox, h('p', { class: 'hint' }, 'No services yet. Add at least one.')); return; }
+    const lineOf = (it, svc) => S.plan?.find(l => l.item === it && l.service.id === svc.id);
+    setKids(cartBox, ...S.cart.map((it, i) => {
+      if (it.type === 'service') {
+        const l = lineOf(it, it.service);
+        return h('div', { class: 'svc-line' },
+          h('div', { class: 'svc-main' }, h('strong', {}, it.service.name), h('small', { class: 'muted' }, ` ${it.service.code} · ${it.service.duration_mins * it.qty} min${l ? ` · ${timeKey(new Date(l.start))}–${timeKey(new Date(l.end))}` : ''}`)),
+          h('div', { class: 'row gap' },
+            h('input', { type: 'number', min: 1, max: 9, value: it.qty, class: 'qty', 'aria-label': 'Quantity', onchange: e => { it.qty = Math.max(1, +e.target.value || 1); replan(); } }),
+            techSelect(it.service.id, it.techId, v => { it.techId = v; }, !it.techId && l?.techId),
+            h('span', { class: 'price' }, money(priceFor(it.service, S.loc) * it.qty)),
+            h('button', { class: 'btn small danger', type: 'button', onclick: () => { S.cart.splice(i, 1); replan(); } }, 'Remove')));
+      }
+      return h('div', { class: 'svc-line combo' },
+        h('div', { class: 'svc-main' }, h('strong', {}, it.combo.name), h('small', { class: 'muted' }, ` ${it.combo.code} · ${money(priceFor(it.combo, S.loc))}`),
+          h('select', { 'aria-label': 'Combo timing', onchange: e => { it.timing = e.target.value; replan(); } },
+            h('option', { value: 'same', selected: it.timing === 'same' }, 'Same time'), h('option', { value: 'sequential', selected: it.timing === 'sequential' }, 'One after the other'))),
+        ...it.parts.map(p => {
+          const l = lineOf(it, p);
+          return h('div', { class: 'row gap sub' }, h('span', {}, `${p.name}${l ? ` · ${timeKey(new Date(l.start))}–${timeKey(new Date(l.end))}` : ''}`),
+            techSelect(p.id, it.techIds[p.id], v => { it.techIds[p.id] = v; }, !it.techIds[p.id] && l?.techId));
+        }),
+        h('div', { class: 'row gap' }, h('button', { class: 'btn small danger', type: 'button', onclick: () => { S.cart.splice(i, 1); replan(); } }, 'Remove combo')));
+    }));
+  }
+
+  // ---- planning ----
+  let seq = 0;
+  async function replan() {
+    const my = ++seq;
+    syncLoc();
+    try { S.blocks = await fetchDayBlocks(S.date, S.editing?.id); } catch (e) { toast(errMsg(e), 'error'); }
+    if (my !== seq) return;
+    const wd = state.settings.closed_weekdays || [];
+    S.plan = null; S.alts = []; S.reason = '';
+    if (S.cart.length) {
+      const ctx = {
+        technicians: state.technicians, techServices: state.techServices, busy: S.blocks, loc: S.loc,
+        travel: state.areas.find(a => a.id === area.value)?.travel_mins ?? 0, buffer: state.settings.buffer_minutes,
+        works: worksOn, openTime: state.settings.open_time, closeTime: state.settings.close_time, slotMinutes: state.settings.slot_minutes,
+      };
+      if (S.loc === 'HS' && !area.value) S.reason = 'Choose the area first so travel time can be blocked.';
+      else {
+        const r = suggestTimes(S.cart, ctx, S.date, S.time);
+        if (r.exact) S.plan = r.plan_fix = r.exact.plan;
+        else {
+          const { lines } = expandCart(S.cart, S.loc, toDate(S.date, S.time).getTime());
+          S.reason = assignTechnicians(lines, { ...ctx, date: S.date }).reason || 'No free time.';
+        }
+        S.alts = r.alts;
+        if (!r.exact && !wd.includes(new Date(S.date).getUTCDay()) && !r.alts.length) S.reason += ' Try another date.';
+      }
+    }
+    renderCart(); renderSlotMsg(); renderSummary();
+  }
+  function renderSlotMsg() {
+    if (!S.cart.length) return setKids(slotMsg);
+    if (S.plan) return setKids(slotMsg, h('p', { class: 'ok' }, `✓ ${S.time} is free`));
+    setKids(slotMsg, h('p', { class: 'hint error' }, `${S.time} doesn't work: ${S.reason}`),
+      S.alts.length ? h('div', { class: 'chips' }, h('span', { class: 'muted' }, 'Nearest free times: '),
+        ...S.alts.map(a => h('button', { type: 'button', class: 'chip', onclick: () => { S.time = a.time; timeInput.value = a.time; replan(); } }, a.time))) : null);
+  }
+
+  // ---- summary & submit ----
+  const summary = h('section', { class: 'card summary' });
+  const submitBtn = h('button', { class: 'btn primary block', type: 'button', onclick: submit }, 'Confirm booking');
+  function totals() {
+    const sub = round2((S.plan || []).reduce((a, l) => a + l.price * l.qty, 0));
+    const vat = round2(sub * state.settings.vat_rate);
+    return { sub, vat, total: round2(sub + vat) };
+  }
+  function renderSummary() {
+    const t = totals();
+    const missing = [];
+    if (!first.value.trim() && !S.editing) missing.push('first name');
+    if (!phone.value.trim() && !S.editing) missing.push('mobile');
+    if (!S.cart.length) missing.push('a service');
+    else if (!S.plan) missing.push('a free time');
+    if (S.loc === 'HS' && (!area.value || !building.value.trim() || !unit.value.trim())) missing.push('home address');
+    const row = (k, v) => h('div', { class: 'sum-row' }, h('span', { class: 'muted' }, k), h('span', {}, v));
+    const endMs = S.plan ? Math.max(...S.plan.map(l => l.end)) : null;
+    setKids(summary,
+      h('h3', {}, S.editing ? `Edit ${S.editing.ref}` : 'Booking summary'),
+      row('Customer', `${first.value.trim()} ${last.value.trim()}`.trim() || '—'),
+      row('Where', S.loc === 'HS' ? 'Home service' : 'In salon'),
+      row('Date', fmtDayLong(S.date)),
+      row('Time', endMs ? `${S.time} – ${timeKey(new Date(endMs))}` : S.time),
+      ...(S.plan ? [...new Set(S.plan.map(l => l.techId))].map(id => row('Technician', techName(id))) : []),
+      h('hr'),
+      row('Subtotal', money(t.sub)), row(`VAT ${Math.round(state.settings.vat_rate * 100)}%`, money(t.vat)),
+      h('div', { class: 'sum-row total' }, h('span', {}, 'Estimated total'), h('span', {}, money(t.total))),
+      h('p', { class: 'hint' }, 'Extra services on the day are added at the job card.'),
+      missing.length ? h('p', { class: 'hint' }, `Still needed: ${missing.join(', ')}`) : null,
+      submitBtn);
+    submitBtn.disabled = missing.length > 0 || S.busy;
+    submitBtn.textContent = S.editing ? 'Save changes' : 'Confirm booking';
+  }
+
+  async function submit() {
+    if (S.busy) return;
+    S.busy = true; renderSummary();
+    try {
+      const f = {
+        first: first.value.trim(), last: last.value.trim(), phone: phone.value.trim(), email: email.value.trim(), notes: notes.value.trim(),
+        start: toDate(S.date, S.time), loc: S.loc, areaId: area.value, building: building.value.trim(), unit: unit.value.trim(),
+        contact: contact.value.trim() || phone.value.trim(), plan: S.plan,
+      };
+      const b = S.editing ? await editBooking(S.editing.id, f) : await createBooking(f);
+      showSuccess(b, S.plan);
+    } catch (e) {
+      toast(errMsg(e), 'error');
+      if (e.code === '23P01') await replan();
+    } finally { S.busy = false; if (root.contains(summary)) renderSummary(); }
+  }
+
+  // Step 5 — confirm with the client and direct them to the technician
+  function showSuccess(b, plan) {
+    const techs = [...new Set(plan.map(l => techName(l.techId)))].join(', ');
+    const list = [...new Set(plan.map(l => (l.qty > 1 ? `${l.name} x${l.qty}` : l.name)))].join(', ');
+    const t = totals();
+    const where = b.location === 'HS' ? `Home service at ${b.addr_building}, ${b.addr_unit}` : `Location: ${salonName()}`;
+    const msg = `Hello ${b.customer_name}, your appointment at ${salonName()} is ${S.editing ? 'updated' : 'confirmed'}.\n` +
+      `Date: ${fmtDayLong(dateKey(new Date(b.start_at)))}\nTime: ${timeKey(new Date(b.start_at))}\nTechnician: ${techs}\nServices: ${list}\n${where}\n` +
+      `Estimated total: ${money(t.total)} (incl. VAT)\n` +
+      (b.location === 'HS' ? `Our technician will come to you. Reference: ${b.ref}` : `Please arrive 5 minutes early and ask for ${techs.split(', ')[0]} at reception. Reference: ${b.ref}`);
+    const wa = `https://wa.me/${waNumber(phone.value || S.editing?.phone || '')}?text=${encodeURIComponent(msg)}`;
+    root.replaceChildren(h('div', { class: 'card success' },
+      h('div', { class: 'tick' }, '✓'),
+      h('h2', {}, S.editing ? 'Booking updated' : 'Booking confirmed'),
+      h('p', { class: 'ref' }, b.ref),
+      h('p', {}, `${b.customer_name} · ${fmtDayLong(dateKey(new Date(b.start_at)))} · ${timeKey(new Date(b.start_at))} with `, h('strong', {}, techs)),
+      h('label', {}, 'Message to send the client'),
+      h('textarea', { rows: 8, readonly: true }, msg),
+      h('div', { class: 'row gap' },
+        h('button', { class: 'btn', onclick: async () => { try { await navigator.clipboard.writeText(msg); toast('Message copied', 'success'); } catch { toast('Could not copy — select the text and copy manually', 'error'); } } }, 'Copy message'),
+        h('a', { class: 'btn', href: wa, target: '_blank', rel: 'noopener' }, 'Open in WhatsApp'),
+        h('a', { class: 'btn', href: '#/calendar' }, 'Calendar'),
+        h('button', { class: 'btn primary', onclick: () => { location.hash = '#/booking'; if (arg) return; root.replaceChildren(); mount(root); } }, 'New booking'))));
+  }
+
+  // ---- edit mode: load the booking and rebuild the cart ----
+  if (arg) {
+    try {
+      const b = await fetchBooking(arg);
+      if (b.status !== 'Confirmed') { root.replaceChildren(h('p', { class: 'hint error' }, 'Only a Confirmed booking can be edited. Use the job card once the customer has arrived.')); return; }
+      S.editing = { id: b.id, ref: b.ref, phone: b.customers?.phone };
+      S.loc = b.location; S.date = dateKey(new Date(b.start_at)); S.time = timeKey(new Date(b.start_at));
+      const names = b.customer_name.split(' ');
+      first.value = names[0]; last.value = names.slice(1).join(' ');
+      phone.value = b.customers?.phone || ''; phone.disabled = first.disabled = last.disabled = true;
+      notes.value = b.notes || '';
+      area.value = b.area_id || ''; building.value = b.addr_building || ''; unit.value = b.addr_unit || ''; contact.value = b.addr_contact || '';
+      dateInput.value = S.date; timeInput.value = S.time; dateInput.removeAttribute('min');
+      const lines = (b.booking_lines || []).filter(l => l.status === 'active').sort((x, y) => x.group_no - y.group_no);
+      const groups = new Map();
+      for (const l of lines) groups.set(l.group_no, [...(groups.get(l.group_no) || []), l]);
+      for (const ls of groups.values()) {
+        const svc = id => state.services.find(s => s.id === id);
+        if (ls[0].combo_id) {
+          const combo = state.combos.find(c => c.id === ls[0].combo_id);
+          S.cart.push({ type: 'combo', combo, parts: comboParts(combo), timing: new Set(ls.map(l => l.start_at)).size > 1 ? 'sequential' : 'same',
+            techIds: Object.fromEntries(ls.map(l => [l.service_id, l.technician_id])) });
+        } else S.cart.push({ type: 'service', service: svc(ls[0].service_id), qty: ls[0].qty, techId: ls[0].technician_id });
+      }
+    } catch (e) { root.replaceChildren(h('p', { class: 'hint error' }, errMsg(e))); return; }
+  }
+
+  // ---- layout ----
+  root.replaceChildren(
+    h('h2', { class: 'view-title' }, S.editing ? `Edit booking ${S.editing.ref}` : 'New booking'),
+    h('div', { class: 'booking-grid' },
+      h('div', { class: 'col' },
+        h('section', { class: 'card' },
+          h('h3', {}, '1 · Customer'),
+          h('div', { class: 'grid2' }, field('Mobile number *', phone), field('First name *', first)),
+          custBadge,
+          h('div', { class: 'grid2' }, field('Last name', last), field('Email', email)),
+          field('Booking notes', notes)),
+        h('section', { class: 'card' },
+          h('h3', {}, '2 · Where'),
+          h('div', { class: 'segmented' }, locBtns), addrBox),
+        h('section', { class: 'card' },
+          h('h3', {}, '3 · Date & time'),
+          h('div', { class: 'grid2' }, field('Date', dateInput), field('Start time', timeInput)), slotMsg),
+        h('section', { class: 'card' },
+          h('h3', {}, '4 · Services'),
+          picker, cartBox)),
+      h('div', { class: 'col sticky' }, summary)));
+  [building, unit, contact].forEach(el => el.addEventListener('input', renderSummary));
+  renderPicker(); syncLoc(); await replan();
+  if (!S.editing) phone.focus();
+  return { refresh: () => { if (root.contains(summary) && !S.busy) replan(); } };
+}

@@ -1,0 +1,13 @@
+// Edit these two values after creating your Supabase project
+// (Supabase dashboard → Project Settings → API).
+// The anon key is designed to be public: the data is protected by login + row-level security.
+export const CONFIG = {
+  SUPABASE_URL: 'https://aiqxhaumpclclminvzrm.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_qZHTyvgTVnb-AgBsi7_m4g_MfiSb0TY',
+
+  SALON_NAME: 'Pelle E Capelli',   // fallback; the live name comes from Setup → Salon settings
+  TZ: 'Asia/Dubai',             // all times are shown in this zone
+  TZ_OFFSET: '+04:00',          // fixed offset of that zone (UAE has no daylight saving)
+  CURRENCY: 'AED',
+  COUNTRY_CODE: '971',          // used to build WhatsApp links from local numbers like 050…
+};

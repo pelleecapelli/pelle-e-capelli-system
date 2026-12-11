@@ -1,0 +1,125 @@
+import { CONFIG } from './config.js';
+
+// Tiny DOM builder. Text is always inserted as text nodes (never innerHTML),
+// so customer names and notes can't inject markup.
+export function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false || k === 'value') continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (k === 'checked' || k === 'disabled' || k === 'selected' || k === 'hidden') el[k] = true;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  if (props && props.value != null) el.value = props.value;
+  return el;
+}
+
+export const $ = (sel, root = document) => root.querySelector(sel);
+
+// Like el.replaceChildren(...) but skips null/false, so optional pieces don't render as the text "null".
+export function setKids(el, ...kids) {
+  el.replaceChildren(...kids.flat(Infinity).filter(k => k != null && k !== false));
+}
+
+export function debounce(fn, ms = 300) {
+  let t;
+  return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+}
+
+export function money(n, dp = 2) {
+  return `${CONFIG.CURRENCY} ${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
+}
+
+export function errMsg(e) {
+  if (!e) return 'Something went wrong';
+  if (e.code === '23P01') return 'That technician was just booked for this time. Please pick another slot.';
+  if (e.code === '42501') return 'You do not have permission to do that.';
+  return e.message || String(e);
+}
+
+export function toast(msg, type = 'info') {
+  const box = document.getElementById('toasts');
+  const el = h('div', { class: `toast ${type}`, role: 'status' }, msg);
+  box.append(el);
+  setTimeout(() => el.classList.add('out'), 3800);
+  setTimeout(() => el.remove(), 4300);
+}
+
+export function openModal(title, body, actions = [], { onClose } = {}) {
+  const root = document.getElementById('modal-root');
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    overlay.remove();
+    document.removeEventListener('keydown', onKey);
+    onClose?.();
+  };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  const overlay = h('div', { class: 'overlay', onclick: e => { if (e.target === overlay) close(); } },
+    h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+      h('div', { class: 'modal-head' }, h('h3', {}, title),
+        h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: close }, '✕')),
+      h('div', { class: 'modal-body' }, body),
+      actions.length ? h('div', { class: 'modal-foot' }, actions.map(a =>
+        h('button', {
+          class: `btn ${a.class || ''}`,
+          onclick: async ev => {
+            const btn = ev.currentTarget;
+            btn.disabled = true;
+            try { await a.onClick?.(close); } catch (e) { toast(errMsg(e), 'error'); } finally { btn.disabled = false; }
+          },
+        }, a.label))) : null));
+  document.addEventListener('keydown', onKey);
+  root.append(overlay);
+  return close;
+}
+
+export function confirmDialog(message, okLabel = 'Confirm', danger = false) {
+  return new Promise(resolve => {
+    let answered = false;
+    const answer = v => { answered = true; resolve(v); };
+    openModal('Please confirm', h('p', {}, message), [
+      { label: 'Cancel', onClick: c => { answer(false); c(); } },
+      { label: okLabel, class: danger ? 'danger' : 'primary', onClick: c => { answer(true); c(); } },
+    ], { onClose: () => { if (!answered) resolve(false); } });
+  });
+}
+
+export function statusBadge(status) {
+  return h('span', { class: `badge st-${status.toLowerCase().replace(/\s+/g, '-')}` }, status);
+}
+
+// <optgroup>/<option> list of services grouped by category
+export function serviceOptions(services, loc = 'IS') {
+  const byCat = new Map();
+  for (const s of services.filter(s => s.active)) {
+    if (!byCat.has(s.category)) byCat.set(s.category, []);
+    byCat.get(s.category).push(s);
+  }
+  return [...byCat].map(([cat, list]) =>
+    h('optgroup', { label: cat }, list.map(s => {
+      const p = loc === 'HS' ? s.price_hs : s.price_is;
+      return h('option', { value: s.id, disabled: p == null }, `${s.code} · ${s.name} · ${s.duration_mins} min · ${p == null ? 'not at home' : money(p, 0)}`);
+    })));
+}
+
+export function downloadCSV(filename, rows) {
+  const esc = v => {
+    let s = String(v ?? '');
+    // stop spreadsheet formula injection from customer-typed text (phone numbers are left alone)
+    if (/^[=+\-@\t\r]/.test(s) && !/^\+?[\d\s-]+$/.test(s)) s = "'" + s;
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+  const csv = rows.map(r => r.map(esc).join(',')).join('\n');
+  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
+  const a = h('a', { href: URL.createObjectURL(blob), download: filename });
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
