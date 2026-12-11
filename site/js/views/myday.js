@@ -1,6 +1,7 @@
-import { state, fetchBookings, setStatus, techName } from '../store.js?v=202612111811';
-import { h, toast, errMsg, confirmDialog, statusBadge } from '../ui.js?v=202612111811';
-import { todayKey, addDays, dayRange, timeKey, fmtDay } from '../logic.js?v=202612111811';
+import { state, fetchBookings, setStatus, techName, addLine } from '../store.js?v=202612111824';
+import { pickService } from '../picker.js?v=202612111824';
+import { h, toast, errMsg, confirmDialog, statusBadge } from '../ui.js?v=202612111824';
+import { todayKey, addDays, dayRange, timeKey, fmtDay } from '../logic.js?v=202612111824';
 
 // Technician's phone-friendly view of their own day (extras reporting arrives in Stage B)
 export async function mount(root, { arg } = {}) {
@@ -26,11 +27,15 @@ export async function mount(root, { arg } = {}) {
         h('div', { class: 'row gap spread' }, h('strong', {}, `${timeKey(new Date(Math.min(...mine.map(l => +new Date(l.start_at)))))} · ${b.customer_name}`), statusBadge(b.status)),
         h('div', {}, mine.map(l => l.name).join(', ')),
         b.location === 'HS' ? h('div', { class: 'muted' }, `🏠 ${b.addr_building}, ${b.addr_unit} · contact ${b.addr_contact || ''}`) : null,
+        ...mine.filter(l => l.kind === 'additional').map(l => h('div', { class: 'muted small' }, `Extra: ${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''} — ${l.confirmed ? 'confirmed by reception' : 'waiting for reception'}`)),
         b.status === 'Confirmed' && b.location === 'IS' ? h('p', { class: 'hint' }, 'Waiting for reception to mark the customer as arrived.') : null,
         h('div', { class: 'job-actions' },
           ready ? h('button', { class: 'btn primary', onclick: async () => {
             if (await confirmDialog(b.location === 'HS' ? 'Start now? Confirm you have arrived at the customer.' : 'Start the service?', 'Start')) act(() => setStatus(b.id, 'In Progress'), 'Started');
           } }, 'Start') : null,
+          b.status === 'In Progress' ? h('button', { class: 'btn', onclick: () => pickService({ loc: b.location, title: 'Report an extra service',
+            filter: sv => state.techServices.get(me)?.has(sv.id),
+            onPick: async sv => { try { await addLine(b.id, sv.id, 1, me); toast(`${sv.name} reported — reception will confirm it`, 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); } } }) }, '+ Extra service') : null,
           b.status === 'In Progress' ? h('button', { class: 'btn primary', onclick: () => act(() => setStatus(b.id, 'Service Done'), 'Service done — reception will complete the job card') }, 'Service done') : null));
     }) : [h('p', { class: 'hint' }, 'Nothing booked for you on this day.')]));
   }

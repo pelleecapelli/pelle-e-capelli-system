@@ -1,6 +1,10 @@
-import { state, fetchBookings, fetchBooking, searchBookings, setStatus, techName } from '../store.js?v=202612111811';
-import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce } from '../ui.js?v=202612111811';
-import { todayKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, dateKey, round2 } from '../logic.js?v=202612111811';
+import {
+  state, fetchBookings, fetchJobCard, searchBookings, setStatus, techName, addLine, confirmLine, cancelLine, requestDiscount, decideDiscount,
+  addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund,
+} from '../store.js?v=202612111824';
+import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids } from '../ui.js?v=202612111824';
+import { todayKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612111824';
+import { pickService } from '../picker.js?v=202612111824';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -36,27 +40,105 @@ async function list(root) {
 
 async function detail(root, id) {
   const box = h('div', { class: 'stack' });
+  const front = ['reception', 'manager'].includes(state.profile.role);
+  const isManager = state.profile.role === 'manager';
+  const field = (label, el) => h('label', { class: 'field' }, h('span', {}, label), el);
+  const PAY_METHODS = ['Cash', 'Card', 'Bank transfer', 'Other'];
+  const S = { invoice: '', tipMethod: 'Card', tipAmount: '', splitOpen: false, split: {} };
+
   async function load() {
-    try { draw(await fetchBooking(id)); } catch (e) { box.replaceChildren(h('p', { class: 'hint error' }, errMsg(e))); }
+    try { draw(await fetchJobCard(id)); } catch (e) { box.replaceChildren(h('p', { class: 'hint error' }, errMsg(e))); }
   }
   async function act(fn, msg) { try { await fn(); if (msg) toast(msg, 'success'); await load(); } catch (e) { toast(errMsg(e), 'error'); } }
+  const asPrompt = (title, body, label, fn, cls = 'primary') => openModal(title, body, [{ label, class: cls, onClick: async close => { await fn(); close(); } }]);
 
-  function cancelDialog(b, status) {
+  function cancelBookingDialog(b, status) {
     const reason = h('input', { type: 'text', placeholder: status === 'Cancelled' ? 'Reason (required)' : 'Optional note' });
-    openModal(status === 'Cancelled' ? 'Cancel booking' : 'Mark as no-show', h('div', { class: 'stack' }, h('p', {}, `${b.customer_name} · ${fmtDateTime(b.start_at)}`), reason),
-      [{ label: status === 'Cancelled' ? 'Cancel booking' : 'Mark no-show', class: 'danger', onClick: async close => {
-        if (status === 'Cancelled' && !reason.value.trim()) { toast('Give a reason', 'error'); return; }
-        await setStatus(b.id, status, reason.value.trim() || null); close(); toast(`Booking ${status.toLowerCase()}`, 'success'); load();
-      } }]);
+    asPrompt(status === 'Cancelled' ? 'Cancel booking' : 'Mark as no-show', h('div', { class: 'stack' }, h('p', {}, `${b.customer_name} · ${fmtDateTime(b.start_at)}`), reason),
+      status === 'Cancelled' ? 'Cancel booking' : 'Mark no-show', async () => {
+        if (status === 'Cancelled' && !reason.value.trim()) throw new Error('Give a reason');
+        await setStatus(b.id, status, reason.value.trim() || null); toast(`Booking ${status.toLowerCase()}`, 'success'); load();
+      }, 'danger');
+  }
+
+  function cancelLineDialog(l, b) {
+    const reason = h('input', { type: 'text', placeholder: 'Reason (required)' });
+    const isCombo = !!l.combo_id;
+    const mates = b.booking_lines.filter(x => x.group_no === l.group_no && x.status === 'active' && x.id !== l.id);
+    const whole = h('input', { type: 'radio', name: 'cw', value: 'whole' }), one = h('input', { type: 'radio', name: 'cw', value: 'one', checked: true });
+    asPrompt(`Cancel ${l.name}`, h('div', { class: 'stack' },
+      isCombo && mates.length ? h('div', { class: 'stack' },
+        h('label', { class: 'check' }, one, ` Only ${l.name}. ${mates.map(m => m.name).join(', ')} stays as a regular service at its normal price (${mates.map(m => money(m.list_price)).join(', ')}).`),
+        h('label', { class: 'check' }, whole, ' The whole combo is removed.')) : null,
+      reason),
+    'Cancel service', async () => {
+      if (!reason.value.trim()) throw new Error('Give a reason');
+      await cancelLine(l.id, reason.value.trim(), isCombo && whole.checked); toast('Service cancelled', 'success'); load();
+    }, 'danger');
+  }
+
+  function addExtraDialog(b) {
+    pickService({ loc: b.location, title: 'Add a service', onPick: svc => {
+      const used = [...new Set(b.booking_lines.filter(l => l.status === 'active').map(l => l.technician_id))];
+      const techs = state.technicians.filter(t => t.active && state.techServices.get(t.id)?.has(svc.id) && (b.location === 'IS' || t.does_home));
+      const sel = h('select', {}, ...techs.map(t => h('option', { value: t.id, selected: t.id === used.find(u => techs.some(x => x.id === u)) }, t.name)));
+      const qty = h('input', { type: 'number', min: 1, max: 9, value: 1, style: 'width:70px' });
+      if (!techs.length) { toast(`No technician is set up for ${svc.name}`, 'error'); return; }
+      asPrompt(`Add ${svc.name}`, h('div', { class: 'stack' }, field('Technician who did it', sel), field('Quantity', qty)), 'Add service',
+        async () => { await addLine(b.id, svc.id, Math.max(1, +qty.value || 1), sel.value); toast('Service added', 'success'); load(); });
+    } });
+  }
+
+  function discountDialog(b) {
+    const cap = Number(state.settings.discount_cap);
+    const pct = h('input', { type: 'number', min: 0, max: cap * 100, step: '0.5', value: b.discount_pct ? +(b.discount_pct * 100).toFixed(1) : '', style: 'width:100px' });
+    const reason = h('select', {}, h('option', { value: '' }, 'Choose a reason…'), ...(state.settings.discount_reasons || []).map(r => h('option', { value: r, selected: r === b.discount_reason }, r)));
+    const note = h('input', { type: 'text', placeholder: 'Note (optional)' });
+    const sub = jobTotals(b, b.booking_lines).subtotal;
+    const preview = h('p', { class: 'muted' });
+    const upd = () => { const v = Math.min(+pct.value || 0, cap * 100); preview.textContent = `Discount ${money(round2(sub * v / 100))} off ${money(sub)} (before VAT). Needs manager approval.`; };
+    pct.addEventListener('input', upd); upd();
+    asPrompt('Request discount', h('div', { class: 'stack' }, field(`Discount % (maximum ${cap * 100}%)`, pct), field('Reason', reason), note, preview), 'Send for approval', async () => {
+      const v = (+pct.value || 0) / 100;
+      if (v > cap + 1e-9) throw new Error(`The maximum discount is ${cap * 100}%`);
+      if (v > 0 && !reason.value) throw new Error('Choose a reason');
+      await requestDiscount(b.id, v, reason.value, note.value.trim() || null); toast(v > 0 ? 'Discount sent for approval' : 'Discount removed', 'success'); load();
+    });
+  }
+
+  function paymentDialog(b, due) {
+    const method = h('select', {}, PAY_METHODS.map(m => h('option', { value: m }, m)));
+    const amount = h('input', { type: 'number', step: '0.01', min: 0, value: due > 0 ? due.toFixed(2) : '' });
+    const ref = h('input', { type: 'text', placeholder: 'Reference / last 4 digits / transfer ID' });
+    asPrompt('Add payment', h('div', { class: 'stack' }, field('Method', method), field('Amount', amount), field('Reference', ref)), 'Add payment', async () => {
+      await addPayment(b.id, method.value, +amount.value, ref.value.trim() || null); toast('Payment added', 'success'); load();
+    });
+  }
+
+  function refundDialog(b, refundable) {
+    const amount = h('input', { type: 'number', step: '0.01', min: 0, value: refundable.toFixed(2) });
+    const method = h('select', {}, PAY_METHODS.map(m => h('option', { value: m }, m)));
+    const reason = h('input', { type: 'text', placeholder: 'Reason (required)' });
+    const tip = h('input', { type: 'checkbox' });
+    asPrompt('Request refund', h('div', { class: 'stack' }, field('Amount', amount), field('Refund by', method), reason,
+      h('label', { class: 'check' }, tip, ' Also reverse the tip (if not yet paid out)'), h('p', { class: 'hint' }, 'A manager must approve. Approval reverses the sale and commission.')),
+    'Request refund', async () => { await requestRefund(b.id, +amount.value, method.value, reason.value.trim(), tip.checked); toast('Refund sent for approval', 'success'); load(); });
   }
 
   function draw(b) {
-    const front = ['reception', 'manager'].includes(state.profile.role);
-    const lines = (b.booking_lines || []).sort((x, y) => new Date(x.start_at) - new Date(y.start_at));
-    const active = lines.filter(l => l.status === 'active');
-    const sub = round2(active.reduce((a, l) => a + l.price * l.qty, 0));
-    const vat = round2(sub * b.vat_rate);
-    const btn = (label, cls, fn) => h('button', { class: `btn ${cls}`, onclick: fn }, label);
+    const lines = [...(b.booking_lines || [])].sort((x, y) => new Date(x.start_at) - new Date(y.start_at));
+    const tot = jobTotals(b, lines);
+    const payments = (b.booking_payments || []).sort((x, y) => new Date(x.created_at) - new Date(y.created_at));
+    const paid = round2(payments.reduce((a, p) => a + Number(p.amount), 0));
+    const due = round2(tot.total - paid);
+    const open = ['Arrived', 'In Progress', 'Service Done'].includes(b.status);
+    const completed = b.status === 'Completed';
+    const unconfirmed = lines.filter(l => !l.confirmed && l.status === 'active');
+    const techs = [...new Set(lines.filter(l => l.status === 'active' && l.confirmed).map(l => l.technician_id))];
+    const canCancelLine = front && (['Confirmed', 'Arrived'].includes(b.status) || (isManager && ['In Progress', 'Service Done'].includes(b.status)));
+    const btn = (label, cls, fn, extra = {}) => h('button', { class: `btn ${cls}`, onclick: fn, ...extra }, label);
+
+    // ---- booking actions ----
     const actions = [];
     if (front) {
       if (b.status === 'Confirmed') {
@@ -64,25 +146,127 @@ async function detail(root, id) {
         if (b.location === 'IS') actions.push(btn('Customer arrived', 'primary', async () => {
           if (await confirmDialog(`Mark ${b.customer_name} as arrived? The technician will be able to start the service.`, 'Yes, arrived')) act(() => setStatus(b.id, 'Arrived'), 'Marked as arrived');
         }));
-        actions.push(btn('Cancel', 'danger-ghost', () => cancelDialog(b, 'Cancelled')), btn('No-show', 'danger-ghost', () => cancelDialog(b, 'No Show')));
+        actions.push(btn('Cancel', 'danger-ghost', () => cancelBookingDialog(b, 'Cancelled')), btn('No-show', 'danger-ghost', () => cancelBookingDialog(b, 'No Show')));
       } else if (b.status === 'Arrived') {
-        actions.push(btn('Undo arrived', '', () => act(() => setStatus(b.id, 'Confirmed'), 'Arrival undone')), btn('Cancel', 'danger-ghost', () => cancelDialog(b, 'Cancelled')));
+        actions.push(btn('Undo arrived', '', () => act(() => setStatus(b.id, 'Confirmed'), 'Arrival undone')), btn('Cancel booking', 'danger-ghost', () => cancelBookingDialog(b, 'Cancelled')));
       }
     }
-    root.replaceChildren(h('div', { class: 'row gap' }, h('a', { class: 'btn', href: '#/jobcards' }, '‹ Job cards')),
+
+    // ---- services table ----
+    const rows = lines.map(l => {
+      const cancelled = l.status === 'cancelled';
+      const acts = [];
+      if (!cancelled && !l.confirmed && front && open) acts.push(btn('Confirm', 'small primary', () => act(() => confirmLine(l.id, true), 'Extra confirmed')), btn('Reject', 'small danger-ghost', () => act(() => confirmLine(l.id, false), 'Extra rejected')));
+      else if (!cancelled && canCancelLine) acts.push(btn('Cancel', 'small danger-ghost', () => cancelLineDialog(l, b)));
+      return h('tr', { class: cancelled ? 'line-cancelled' : '' },
+        h('td', {}, `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`, h('div', { class: 'muted small' }, `${l.code}${l.combo_code ? ` · combo ${l.combo_code}` : ''}${l.kind === 'additional' ? ' · extra' : ''}`),
+          cancelled ? h('div', { class: 'small error' }, `Cancelled: ${l.cancel_reason}`) : null,
+          !l.confirmed && !cancelled ? h('div', { class: 'small flag' }, 'Reported by technician — needs confirming') : null),
+        h('td', {}, techName(l.technician_id)), h('td', { class: 'nowrap' }, `${timeKey(new Date(l.start_at))}–${timeKey(new Date(l.end_at))}`),
+        h('td', { class: 'num' }, money(cancelled || !l.confirmed ? 0 : Number(l.price) * l.qty)), h('td', { class: 'acts' }, acts));
+    });
+    const servicesCard = h('section', { class: 'card' },
+      h('div', { class: 'row gap spread' }, h('h3', {}, 'Services'), front && open ? btn('+ Add service', 'small', () => addExtraDialog(b)) : null),
+      h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl svc-tbl' },
+        h('thead', {}, h('tr', {}, ['Service', 'Technician', 'Time', 'Price', ''].map((t, i) => h('th', { class: i === 3 ? 'num' : '' }, t)))), h('tbody', {}, rows))));
+
+    // ---- totals & discount ----
+    const dStatus = b.discount_status;
+    const discountLine = dStatus === 'none' ? null : h('div', { class: `sum-row` }, h('span', { class: 'muted' }, `Discount ${+(b.discount_pct * 100).toFixed(1)}% · ${b.discount_reason || ''}`),
+      h('span', {}, dStatus === 'approved' ? `− ${money(tot.discount)}` : h('span', { class: `badge ds-${dStatus}` }, dStatus === 'pending' ? 'Waiting for approval' : 'Rejected')));
+    const discActions = [];
+    if (front && open && !completed) discActions.push(btn(dStatus === 'none' ? 'Request discount' : 'Change / remove discount', 'small', () => discountDialog(b)));
+    if (isManager && dStatus === 'pending') discActions.push(
+      btn(`Approve (${money(round2(tot.subtotal * b.discount_pct))})`, 'small primary', () => act(() => decideDiscount(b.id, true), 'Discount approved')),
+      btn('Reject', 'small danger-ghost', () => act(() => decideDiscount(b.id, false), 'Discount rejected')));
+    const row = (k, v, cls = '') => h('div', { class: `sum-row ${cls}` }, h('span', { class: cls ? '' : 'muted' }, k), h('span', {}, v));
+    const totalsCard = h('section', { class: 'card' }, h('h3', {}, 'Total'),
+      row('Subtotal', money(tot.subtotal)), discountLine, row(`VAT ${Math.round(b.vat_rate * 100)}%`, money(tot.vat)), row('Total', money(tot.total), 'total'),
+      b.discount_note ? h('p', { class: 'hint' }, `Note: ${b.discount_note}`) : null,
+      discActions.length ? h('div', { class: 'job-actions' }, discActions) : null);
+
+    // ---- payments ----
+    const payCard = (open || completed) ? h('section', { class: 'card' }, h('h3', {}, 'Payments'),
+      payments.length ? h('table', { class: 'tbl' }, h('tbody', {}, payments.map(p => h('tr', {},
+        h('td', {}, p.method), h('td', { class: 'muted' }, p.reference || ''), h('td', { class: 'num' }, money(p.amount)),
+        h('td', {}, front && !completed ? btn('Remove', 'small danger-ghost', () => act(() => removePayment(p.id), 'Payment removed')) : null))))) : h('p', { class: 'hint' }, 'No payments yet.'),
+      row('Paid', money(paid)), row(due > 0.004 ? 'Balance due' : due < -0.004 ? 'Over-paid' : 'Balance', money(due), 'total'),
+      front && open && due > 0.004 ? h('div', { class: 'job-actions' }, btn('+ Add payment', 'small', () => paymentDialog(b, due))) : null) : null;
+
+    // ---- completion ----
+    let completeCard = null;
+    if (front && open) {
+      const done = b.status === 'Service Done' || (b.status === 'In Progress' && isManager);
+      const checks = [
+        [done, b.status === 'Service Done' ? 'Technician finished the service' : isManager ? 'Technician has not finished — manager can still complete' : `Waiting for the technician to finish (now: ${b.status})`],
+        [!unconfirmed.length, unconfirmed.length ? `${unconfirmed.length} extra service(s) to confirm` : 'Extra services confirmed'],
+        [dStatus !== 'pending', dStatus === 'pending' ? 'Discount waiting for manager approval' : 'Discount settled'],
+        [Math.abs(due) < 0.005, Math.abs(due) < 0.005 ? 'Payments equal the total' : `Payments differ from the total by ${money(due)}`],
+      ];
+      const ready = checks.every(c => c[0]);
+      const inv = h('input', { type: 'text', placeholder: 'Invoice no. from the invoicing system (optional)', value: S.invoice, oninput: () => { S.invoice = inv.value; } });
+      const tipMethod = h('select', { onchange: () => { S.tipMethod = tipMethod.value; } }, ['Card', 'Bank transfer', 'Other'].map(m => h('option', { value: m, selected: m === S.tipMethod }, m)));
+      const tipAmount = h('input', { type: 'number', min: 0, step: '0.01', placeholder: 'Tip amount (card / transfer only)', value: S.tipAmount, style: 'width:200px',
+        oninput: () => { S.tipAmount = tipAmount.value; drawSplit(); } });
+      const splitBox = h('div', { class: 'stack' });
+      const weights = techs.map(t => [t, lines.filter(l => l.technician_id === t && l.status === 'active' && l.confirmed).reduce((a, l) => a + l.price * l.qty, 0)]);
+      const wSum = weights.reduce((a, w) => a + w[1], 0);
+      function drawSplit() {
+        const amt = +S.tipAmount || 0;
+        if (!amt || techs.length < 2) return setKids(splitBox);
+        let left = amt; const auto = {};
+        weights.forEach(([t, w], i) => { const v = i === weights.length - 1 ? left : round2(amt * (wSum ? w / wSum : 1 / weights.length)); auto[t] = v; left = round2(left - v); });
+        if (!S.splitOpen) return setKids(splitBox, h('p', { class: 'hint' }, `Split in proportion to each technician's price: ${weights.map(([t]) => `${techName(t)} ${money(auto[t])}`).join(', ')}. `,
+          h('a', { href: '#', onclick: e => { e.preventDefault(); S.split = { ...auto }; S.splitOpen = true; drawSplit(); } }, 'Adjust')));
+        const ins = techs.map(t => h('label', { class: 'field' }, h('span', {}, techName(t)), h('input', { type: 'number', step: '0.01', min: 0, value: S.split[t] ?? auto[t], style: 'width:120px', oninput: e => { S.split[t] = +e.target.value; } })));
+        setKids(splitBox, h('div', { class: 'row gap wrap' }, ins), h('p', { class: 'hint' }, 'The amounts must add up to the tip. ', h('a', { href: '#', onclick: e => { e.preventDefault(); S.splitOpen = false; drawSplit(); } }, 'Back to proportional')));
+      }
+      drawSplit();
+      completeCard = h('section', { class: 'card' }, h('h3', {}, 'Complete the job card'),
+        h('ul', { class: 'checks' }, checks.map(([ok, t]) => h('li', { class: ok ? 'ok' : 'no' }, `${ok ? '✓' : '○'} ${t}`))),
+        field('Invoice number', inv),
+        h('div', { class: 'field' }, h('span', {}, 'Tip (optional)'), h('div', { class: 'row gap wrap' }, tipMethod, tipAmount)), splitBox,
+        h('p', { class: 'hint' }, 'Cash tips handed straight to the technician are not recorded.'),
+        btn('Complete job card', 'primary', async () => {
+          if (!await confirmDialog(`Complete this job card for ${money(tot.total)}? It will be locked.`, 'Complete')) return;
+          const amt = +S.tipAmount || 0;
+          const tips = amt > 0 ? [{ method: S.tipMethod, amount: amt, ...(S.splitOpen ? { split: S.split } : {}) }] : [];
+          act(() => completeBooking(b.id, S.invoice.trim() || null, tips), 'Job card completed');
+        }, ready ? {} : { disabled: true }));
+    }
+
+    // ---- completed: lock, tips, refunds ----
+    let doneCard = null;
+    if (completed) {
+      const tips = b.booking_tips || [], refunds = (b.booking_refunds || []).sort((x, y) => new Date(x.requested_at) - new Date(y.requested_at));
+      const refunded = round2(refunds.filter(r => r.status !== 'rejected').reduce((a, r) => a + Number(r.amount), 0));
+      const refundable = round2(paid - refunded);
+      const ra = [];
+      if (front && refundable > 0.004) ra.push(btn('Request refund', 'small', () => refundDialog(b, refundable)));
+      if (isManager) ra.push(btn('Reopen job card', 'small', () => {
+        const reason = h('input', { type: 'text', placeholder: 'Reason (required)' });
+        asPrompt('Reopen job card', h('div', { class: 'stack' }, h('p', {}, 'The job card becomes editable again. This is logged.'), reason), 'Reopen',
+          async () => { if (!reason.value.trim()) throw new Error('Give a reason'); await reopenBooking(b.id, reason.value.trim()); toast('Reopened', 'success'); load(); });
+      }));
+      doneCard = h('section', { class: 'card locked' }, h('h3', {}, '🔒 Completed'),
+        h('p', { class: 'muted' }, `Completed ${b.completed_at ? fmtDateTime(b.completed_at) : ''}${b.external_invoice_no ? ` · Invoice ${b.external_invoice_no}` : ''}`),
+        tips.length ? h('div', {}, h('strong', {}, 'Tips: '), tips.map(t => `${techName(t.technician_id)} ${money(t.amount)} (${t.method}${t.status === 'paid' ? ', paid' : ', owed'})`).join(' · ')) : null,
+        refunds.length ? h('table', { class: 'tbl' }, h('tbody', {}, refunds.map(r => h('tr', {},
+          h('td', {}, `Refund ${money(r.amount)} · ${r.method}`), h('td', { class: 'muted' }, r.reason), h('td', {}, h('span', { class: `badge ds-${r.status === 'requested' ? 'pending' : r.status}` }, r.status)),
+          h('td', {}, isManager && r.status === 'requested' ? [btn('Approve', 'small primary', () => act(() => decideRefund(r.id, true), 'Refund approved')), ' ', btn('Reject', 'small danger-ghost', () => act(() => decideRefund(r.id, false), 'Refund rejected'))] : null))))) : null,
+        ra.length ? h('div', { class: 'job-actions' }, ra) : null);
+    }
+
+    setKids(box,
+      h('div', { class: 'row gap' }, h('a', { class: 'btn', href: '#/jobcards' }, '‹ Job cards')),
       h('div', { class: `card job st-${b.status.toLowerCase().replace(/\s+/g, '-')}` },
         h('div', { class: 'row gap spread' }, h('h2', { class: 'view-title' }, `${b.ref} · ${b.customer_name}`), statusBadge(b.status)),
         h('p', { class: 'muted' }, `${fmtDateTime(b.start_at)} – ${timeKey(new Date(b.end_at))} · ${b.location === 'HS' ? 'Home service' : 'In salon'}${b.customers?.phone ? ` · ${b.customers.phone}` : ''}`),
         b.location === 'HS' ? h('p', {}, `🏠 ${b.addr_building}, ${b.addr_unit} · contact ${b.addr_contact || b.customers?.phone || '—'}`) : null,
         b.notes ? h('p', {}, `Note: ${b.notes}`) : null,
-        h('table', { class: 'tbl line-tbl' },
-          h('thead', {}, h('tr', {}, ['Service', 'Technician', 'Time', 'Price'].map(t => h('th', {}, t)))),
-          h('tbody', {}, lines.map(l => h('tr', { style: l.status === 'cancelled' ? 'text-decoration:line-through;color:#888' : '' },
-            h('td', {}, `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}${l.combo_code ? ` (${l.combo_code})` : ''}`), h('td', {}, techName(l.technician_id)),
-            h('td', {}, `${timeKey(new Date(l.start_at))}–${timeKey(new Date(l.end_at))}`), h('td', {}, money(l.status === 'cancelled' ? 0 : l.price * l.qty)))))),
-        h('p', {}, `Subtotal ${money(sub)} · VAT ${money(vat)} · `, h('strong', {}, `Total ${money(round2(sub + vat))}`)),
-        actions.length ? h('div', { class: 'job-actions' }, actions) : null,
-        h('p', { class: 'hint' }, 'Payments, discounts and completing the job card arrive in the next build stage.')));
+        actions.length ? h('div', { class: 'job-actions' }, actions) : null),
+      servicesCard,
+      ['Cancelled', 'No Show', 'Confirmed'].includes(b.status) ? null : h('div', { class: 'jc-grid' }, h('div', { class: 'stack' }, totalsCard, payCard), h('div', { class: 'stack' }, completeCard, doneCard)));
   }
   root.replaceChildren(box);
   await load();

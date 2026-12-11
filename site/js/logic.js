@@ -1,5 +1,5 @@
 // Pure scheduling / money logic — no DOM, no network, so it can be unit-tested.
-import { CONFIG } from './config.js?v=202612111811';
+import { CONFIG } from './config.js?v=202612111824';
 
 const pad = n => String(n).padStart(2, '0');
 export const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -219,4 +219,32 @@ export function suggestTimes(cart, ctx, date, wantedHHMM, limit = 4) {
   grid.sort((a, b) => Math.abs(a - want) - Math.abs(b - want) || a - b);
   const alts = []; for (const m of grid) { if (m === want) continue; const f = fits(m); if (f) alts.push(f); if (alts.length >= limit) break; }
   return { exact, alts };
+}
+
+// ---------------------------------------------------------------------------
+// Job card money — mirrors the database function booking_totals()
+// lines: booking_lines rows; only active + confirmed lines count; discount only when approved.
+// ---------------------------------------------------------------------------
+export function jobTotals(booking, lines) {
+  const subtotal = round2(lines.filter(l => l.status === 'active' && l.confirmed !== false).reduce((s, l) => s + Number(l.price) * Number(l.qty), 0));
+  const discount = booking.discount_status === 'approved' ? Math.min(Number(booking.discount_amount) || 0, subtotal) : 0;
+  const net = round2(subtotal - discount);
+  const vat = round2(net * Number(booking.vat_rate));
+  return { subtotal, discount, net, vat, total: round2(net + vat) };
+}
+
+// Rank services for a type-ahead: name starts with > a word starts with > code starts with > contains anywhere
+export function rankServices(items, q, limit = 5) {
+  q = (q || '').trim().toLowerCase();
+  const rank = it => {
+    const name = it.name.toLowerCase(), code = it.code.toLowerCase();
+    if (!q) return 4;
+    if (name.startsWith(q)) return 0;
+    if (name.split(/[\s+/-]+/).some(w => w.startsWith(q))) return 1;
+    if (code.startsWith(q)) return 2;
+    if (`${name} ${code} ${(it.category || '').toLowerCase()}`.includes(q)) return 3;
+    return 9;
+  };
+  const all = items.map(it => ({ it, k: rank(it) })).filter(x => x.k < 9).sort((a, b) => a.k - b.k || a.it.name.localeCompare(b.it.name));
+  return { shown: all.slice(0, limit).map(x => x.it), total: all.length };
 }

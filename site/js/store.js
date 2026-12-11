@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612111811';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612111811';
+import { CONFIG } from './config.js?v=202612111824';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612111824';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -156,4 +156,27 @@ export async function saveService(row) { return ok(await sb.from('services').ups
 export async function saveTechnician(row) { return ok(await sb.from('technicians').upsert(row).select().single()); }
 export async function setTechServices(techId, serviceIds) {
   ok(await sb.rpc('set_technician_services', { p_tech: techId, p_services: serviceIds }));
+}
+
+// ---- job card (Stage B) ---------------------------------------------------
+const JOB_SELECT = '*, booking_lines(*), customers(phone,email), booking_payments(*), booking_tips(*), booking_refunds(*)';
+export async function fetchJobCard(id) { return ok(await sb.from('bookings').select(JOB_SELECT).eq('id', id).single()); }
+const rpc = async (name, args) => ok(await sb.rpc(name, args));
+export const addLine = (bookingId, serviceId, qty = 1, techId = null) => rpc('add_line', { p_booking: bookingId, p_service: serviceId, p_qty: qty, p_tech: techId });
+export const confirmLine = (id, accept = true) => rpc('confirm_line', { p_line: id, p_accept: accept });
+export const cancelLine = (id, reason, whole = false) => rpc('cancel_line', { p_line: id, p_reason: reason, p_whole: whole });
+export const requestDiscount = (id, pct, reason, note = null) => rpc('request_discount', { p_booking: id, p_pct: pct, p_reason: reason, p_note: note });
+export const decideDiscount = (id, approve, note = null) => rpc('decide_discount', { p_booking: id, p_approve: approve, p_note: note });
+export const addPayment = (id, method, amount, reference = null) => rpc('add_payment', { p_booking: id, p_method: method, p_amount: amount, p_reference: reference });
+export const removePayment = id => rpc('remove_payment', { p_payment: id });
+export const completeBooking = (id, invoiceNo = null, tips = []) => rpc('complete_booking', { p_booking: id, p_invoice_no: invoiceNo, p_tips: tips });
+export const reopenBooking = (id, reason) => rpc('reopen_booking', { p_booking: id, p_reason: reason });
+export const requestRefund = (id, amount, method, reason, reverseTip = false) => rpc('request_refund', { p_booking: id, p_amount: amount, p_method: method, p_reason: reason, p_reverse_tip: reverseTip });
+export const decideRefund = (id, approve, note = null) => rpc('decide_refund', { p_refund: id, p_approve: approve, p_note: note });
+export async function fetchApprovals() {
+  const [d, r] = await Promise.all([
+    sb.from('bookings').select('id,ref,customer_name,start_at,discount_pct,discount_amount,discount_reason').eq('discount_status', 'pending').order('start_at'),
+    sb.from('booking_refunds').select('id,booking_id,amount,reason,requested_at,bookings(ref,customer_name)').eq('status', 'requested').order('requested_at'),
+  ]);
+  return { discounts: ok(d), refunds: ok(r) };
 }

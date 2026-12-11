@@ -1,11 +1,11 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchBookings, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612111811';
-import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal } from '../ui.js?v=202612111811';
+} from '../store.js?v=202612111824';
+import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal } from '../ui.js?v=202612111824';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor, layoutLanes, dayRange,
-} from '../logic.js?v=202612111811';
+} from '../logic.js?v=202612111824';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {

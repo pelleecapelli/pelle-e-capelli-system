@@ -101,7 +101,7 @@ t('phone normalisation matches SQL', () => {
   assert.equal(waNumber('+971501234567'), '971501234567');
 });
 
-console.log(`\n${n} tests passed`);
+
 
 // ---- Stage A: planner ----
 import { expandCart, assignTechnicians, suggestTimes, priceFor } from '../site/js/logic.js';
@@ -162,4 +162,20 @@ import { expandCart, assignTechnicians, suggestTimes, priceFor } from '../site/j
     assert.equal(r.exact, null); assert.ok(r.alts.length > 0); assert.equal(r.alts[0].time, '11:00');
   });
 }
+import { jobTotals, rankServices } from '../site/js/logic.js';
+t('jobTotals: unconfirmed and cancelled lines excluded; approved discount only', () => {
+  const lines = [{ status: 'active', confirmed: true, price: 90, qty: 1 }, { status: 'active', confirmed: true, price: 150, qty: 1 },
+    { status: 'cancelled', confirmed: true, price: 80, qty: 1 }, { status: 'active', confirmed: false, price: 80, qty: 1 }];
+  assert.deepEqual(jobTotals({ vat_rate: 0.05, discount_status: 'none', discount_amount: 0 }, lines), { subtotal: 240, discount: 0, net: 240, vat: 12, total: 252 });
+  assert.equal(jobTotals({ vat_rate: 0.05, discount_status: 'pending', discount_amount: 24 }, lines).discount, 0);
+  const a = jobTotals({ vat_rate: 0.05, discount_status: 'approved', discount_amount: 24 }, lines);
+  assert.deepEqual([a.discount, a.vat, a.total], [24, 10.8, 226.8]);
+});
+t('rankServices: prefix first, word prefix next, max 5', () => {
+  const items = ['Manicure', 'Mani + Pedi combo', 'Pedicure', 'Gel manicure', 'Makeup', 'Massage', 'Mask', 'Mud wrap'].map((name, i) => ({ name, code: `X-${i}`, category: 'c' }));
+  const r = rankServices(items, 'm', 5);
+  assert.equal(r.shown.length, 5); assert.ok(r.total >= 7);
+  assert.equal(rankServices(items, 'ped').shown[0].name, 'Pedicure');
+  assert.ok(rankServices(items, 'ped').shown.some(x => x.name === 'Mani + Pedi combo'));
+});
 console.log(`\n${n} tests passed`);
