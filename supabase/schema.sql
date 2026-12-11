@@ -585,7 +585,10 @@ grant  execute on function public.set_technician_services(uuid,uuid[])          
 -- Row-level security: nobody gets in without an active staff role
 -- ---------------------------------------------------------------------
 revoke all on all tables in schema public from anon;
-grant select on public.customer_stats to authenticated;
+-- newer Supabase projects do not grant these automatically; row-level security below decides who sees what
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
 
 -- config tables: every staff member reads, only the manager edits
 do $$
