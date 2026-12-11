@@ -1,6 +1,6 @@
-import { state, fetchBookings, fetchBooking, searchBookings, setStatus, techName } from '../store.js?v=202612111805';
-import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce } from '../ui.js?v=202612111805';
-import { todayKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, dateKey, round2 } from '../logic.js?v=202612111805';
+import { state, fetchBookings, fetchBooking, searchBookings, setStatus, techName } from '../store.js?v=202612111808';
+import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce } from '../ui.js?v=202612111808';
+import { todayKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, dateKey, round2 } from '../logic.js?v=202612111808';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {

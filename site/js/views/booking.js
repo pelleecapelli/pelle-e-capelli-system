@@ -1,11 +1,11 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612111805';
-import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal } from '../ui.js?v=202612111805';
+} from '../store.js?v=202612111808';
+import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal } from '../ui.js?v=202612111808';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor,
-} from '../logic.js?v=202612111805';
+} from '../logic.js?v=202612111808';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
@@ -89,6 +89,20 @@ export async function mount(root, { arg } = {}) {
   const slotMsg = h('div', { class: 'slot-msg' });
   const suggestBox = h('div', { class: 'suggest' });
   const preview = h('div', { class: 'dp' });
+  const whenBtn = h('button', { type: 'button', class: 'picker-btn when-btn', onclick: () => openWhen() });
+  const whenNote = h('div', { class: 'when-note' });
+  function updateWhen() {
+    whenBtn.textContent = `📅  ${fmtDayLong(S.date)}  ·  ${S.time}   —   change`;
+    if (!S.cart.length) setKids(whenNote, h('p', { class: 'hint' }, 'Add the services first, then choose the date and time.'));
+    else if (S.plan) setKids(whenNote, h('p', { class: 'ok' }, `✓ ${S.time} is free`));
+    else setKids(whenNote, h('p', { class: 'hint error' }, `${S.time} doesn't work: ${S.reason || 'no free time'}. Click above to see the nearest free times.`));
+  }
+  // date & time pop-up: date, suggestions, time grid and a mini schedule of the day
+  function openWhen() {
+    replan();
+    openModal('Date & time', h('div', { class: 'stack' }, field('Date', dateInput), suggestBox, h('div', { class: 'field' }, h('span', {}, 'Start time'), slotGrid), slotMsg, preview),
+      [{ label: 'Done', class: 'primary', onClick: async close => close() }], { onClose: updateWhen });
+  }
   // day preview: technician columns, existing busy time greyed, this booking highlighted
   function drawPreview() {
     const PPM = 0.9, open = minutesOf(state.settings.open_time), close = minutesOf(state.settings.close_time);
@@ -260,7 +274,7 @@ export async function mount(root, { arg } = {}) {
     }
     if (S.pickFirst && S.free && S.free.size && !S.free.has(S.time)) { S.time = [...S.free][0]; S.pickFirst = false; return replan(); }
     S.pickFirst = false;
-    drawSlots(); drawPreview(); renderSuggest(); renderCart(); renderSlotMsg(); renderSummary();
+    drawSlots(); drawPreview(); renderSuggest(); renderCart(); renderSlotMsg(); updateWhen(); renderSummary();
   }
   function renderSuggest() {
     if (!S.cart.length) return setKids(suggestBox, h('p', { class: 'hint' }, 'Add the services first, then the available times for the chosen date appear here.'));
@@ -408,10 +422,7 @@ export async function mount(root, { arg } = {}) {
           picker, cartBox),
         h('section', { class: 'card' },
           h('h3', {}, '3 · Date & time'),
-          field('Date', dateInput),
-          suggestBox,
-          h('div', { class: 'field' }, h('span', {}, 'Start time'), slotGrid),
-          slotMsg, preview)),
+          whenBtn, whenNote)),
       h('div', { class: 'col sticky' }, summary)));
   [building, unit, contact].forEach(el => el.addEventListener('input', renderSummary));
   renderPicker(); syncLoc(); await replan();
