@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612112001';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612112001';
+import { CONFIG } from './config.js?v=202612112010';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612112010';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -84,8 +84,14 @@ export async function fetchBooking(id) {
 }
 export async function searchBookings(term) {
   const t = term.replace(/[%,()*]/g, ' ').trim();
-  return ok(await sb.from('bookings').select(BOOKING_SELECT)
-    .or(`ref.ilike.%${t}%,customer_name.ilike.%${t}%`).order('start_at', { ascending: false }).limit(40));
+  const digits = t.replace(/\D/g, '');
+  let ids = [];
+  if (digits.length >= 3) { // mobile number: find the customers first (staff only), then their bookings
+    try { ids = ok(await sb.from('customers').select('id').ilike('phone_norm', `%${phoneKey(digits)}%`).limit(50)).map(c => c.id); } catch { ids = []; }
+  }
+  const conds = [`ref.ilike.%${t}%`, `customer_name.ilike.%${t}%`];
+  if (ids.length) conds.push(`customer_id.in.(${ids.join(',')})`);
+  return ok(await sb.from('bookings').select(BOOKING_SELECT).or(conds.join(',')).order('start_at', { ascending: false }).limit(40));
 }
 export async function fetchCustomerBookings(customerId) {
   return ok(await sb.from('bookings').select('*, booking_lines(*)').eq('customer_id', customerId)

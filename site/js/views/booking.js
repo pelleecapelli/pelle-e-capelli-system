@@ -1,11 +1,11 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchBookings, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612112001';
-import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal, priceCell, flagBanner } from '../ui.js?v=202612112001';
+} from '../store.js?v=202612112010';
+import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612112010';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor, layoutLanes, dayRange,
-} from '../logic.js?v=202612112001';
+} from '../logic.js?v=202612112010';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
@@ -144,17 +144,20 @@ export async function mount(root, { arg } = {}) {
   const pickSearch = h('input', { type: 'search', class: 'picker-search', placeholder: 'Type a letter or code, e.g. M or NL-…', 'aria-label': 'Search services', oninput: () => drawPicker(),
     onkeydown: e => { if (e.key === 'Escape') togglePicker(false); if (e.key === 'Enter') { e.preventDefault(); pickPanel.querySelector('tr.pick:not(.na)')?.click(); } } });
   const pickBody = h('div', { class: 'picker-list' });
-  const pickPanel = h('div', { class: 'picker-panel', hidden: true }, pickSearch, pickBody);
+  const pickChips = h('div', {});
+  let pickCat = 'All';
+  const pickPanel = h('div', { class: 'picker-panel', hidden: true }, pickSearch, pickChips, pickBody);
   const picker = h('div', { class: 'picker' }, pickBtn, pickPanel);
   function togglePicker(open = pickPanel.hidden) {
     pickPanel.hidden = !open;
-    if (open) { pickSearch.value = ''; drawPicker(); pickSearch.focus(); }
+    if (open) { pickSearch.value = ''; pickCat = 'All'; drawPicker(); pickSearch.focus(); }
   }
   document.addEventListener('click', e => { if (!root.isConnected) return; if (!picker.contains(e.target)) pickPanel.hidden = true; });
   const cartBox = h('div', { class: 'svc-lines' });
   const hsCell = r => priceCell(r, 'price_hs');
-  const PICK_MAX = 5;
   function drawPicker() {
+    const PICK_MAX = pickCat === 'All' ? 5 : 200;
+    setKids(pickChips, categoryChips(['Combo', ...categoriesOf(state.services.filter(x => x.active))], pickCat, c => { pickCat = c; drawPicker(); }));
     const q = pickSearch.value.trim().toLowerCase();
     const items = [
       ...state.combos.filter(c => c.active).map(r => ({ kind: 'c', r, cat: 'Combo', dur: 0 })),
@@ -170,7 +173,7 @@ export async function mount(root, { arg } = {}) {
       if (`${name} ${code} ${it.cat.toLowerCase()}`.includes(q)) return 3;
       return 9;
     };
-    const ranked = items.map(it => ({ it, k: rank(it) })).filter(x => x.k < 9)
+    const ranked = items.filter(it => pickCat === 'All' || it.cat === pickCat).map(it => ({ it, k: rank(it) })).filter(x => x.k < 9)
       .sort((x, y) => x.k - y.k || x.it.r.name.localeCompare(y.it.r.name));
     const shown = ranked.slice(0, PICK_MAX);
     const row = ({ it }) => {

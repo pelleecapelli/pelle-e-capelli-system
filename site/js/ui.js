@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js?v=202612112001';
+import { CONFIG } from './config.js?v=202612112010';
 
 // Tiny DOM builder. Text is always inserted as text nodes (never innerHTML),
 // so customer names and notes can't inject markup.
@@ -138,3 +138,10 @@ export function flagBanner(c, { notes = true } = {}) {
     c.blacklisted ? h('div', { class: 'flag-red', role: 'alert' }, h('strong', {}, 'Blacklisted customer'), c.blacklist_reason ? h('span', {}, ` · ${c.blacklist_reason}`) : null) : null,
     notes && c.notes ? h('div', { class: 'flag-note' }, h('strong', {}, 'Customer note'), h('span', {}, ` · ${c.notes}`)) : null);
 }
+
+// Row of category chips (All + each category). Tap one to filter; the current one is highlighted.
+export function categoryChips(cats, current, onPick) {
+  return h('div', { class: 'jc-chips cat-chips', role: 'tablist' }, ['All', ...cats].map(c =>
+    h('button', { type: 'button', class: `jc-chip${current === c ? ' on' : ''}`, role: 'tab', 'aria-selected': String(current === c), onclick: () => onPick(c) }, c)));
+}
+export const categoriesOf = items => [...new Set(items.map(s => s.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));

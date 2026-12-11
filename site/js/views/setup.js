@@ -1,9 +1,9 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
   fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget,
-} from '../store.js?v=202612112001';
-import { h, toast, errMsg, openModal, money, setKids, priceCell } from '../ui.js?v=202612112001';
-import { WEEKDAYS, todayKey } from '../logic.js?v=202612112001';
+} from '../store.js?v=202612112010';
+import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf } from '../ui.js?v=202612112010';
+import { WEEKDAYS, todayKey } from '../logic.js?v=202612112010';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));
@@ -29,15 +29,21 @@ export async function mount(root) {
   function serviceDialog(svc = {}) {
     const f = {
       code: h('input', { type: 'text', value: svc.code || '', placeholder: 'e.g. HR-010' }), name: h('input', { type: 'text', value: svc.name || '' }),
-      cat: h('input', { type: 'text', value: svc.category || '', list: 'cats', placeholder: 'Hair, Nails, Skin…' }), dur: h('input', { type: 'number', min: 5, step: 5, value: svc.duration_mins ?? 30 }),
+      dur: h('input', { type: 'number', min: 5, step: 5, value: svc.duration_mins ?? 30 }),
       pis: h('input', { type: 'number', min: 0, step: '0.5', value: svc.price_is ?? '', placeholder: 'blank = not offered in the salon' }), phs: h('input', { type: 'number', min: 0, step: '0.5', value: svc.price_hs ?? '', placeholder: 'blank = not at home' }),
       type: h('select', {}, h('option', { value: 'fixed', selected: svc.price_type !== 'from' }, 'Fixed price'), h('option', { value: 'from', selected: svc.price_type === 'from' }, 'From (starting price — final price set on the job card)')),
       active: h('input', { type: 'checkbox', checked: svc.active !== false }),
     };
+    const catList = categoriesOf(state.services);
+    const NEWC = '__new__';
+    const catSel = h('select', {}, h('option', { value: '' }, 'Choose a category…'), ...catList.map(c => h('option', { value: c, selected: c === svc.category }, c)), h('option', { value: NEWC }, '+ Add a new category…'));
+    const catNew = h('input', { type: 'text', placeholder: 'New category name, e.g. Bridal', hidden: true });
+    catSel.addEventListener('change', () => { catNew.hidden = catSel.value !== NEWC; if (!catNew.hidden) catNew.focus(); });
+    const catWrap = h('div', { class: 'stack' }, catSel, catNew);
+    f.cat = { get value() { return catSel.value === NEWC ? catNew.value : catSel.value; } };
     const staff = new Set(svc.id ? state.technicians.filter(t => state.techServices.get(t.id)?.has(svc.id)).map(t => t.id) : []);
     const staffBox = h('div', { class: 'daychecks' }, state.technicians.filter(t => t.active).map(t => { const b = h('input', { type: 'checkbox', checked: staff.has(t.id), onchange: () => (b.checked ? staff.add(t.id) : staff.delete(t.id)) }); return h('label', { class: 'check' }, b, t.name); }));
-    modal(svc.id ? `Edit ${svc.name}` : 'New service', h('div', {}, h('datalist', { id: 'cats' }, [...new Set(state.services.map(s => s.category))].map(c => h('option', { value: c }))),
-      h('div', { class: 'grid2' }, field('Code', f.code), field('Name', f.name), field('Category', f.cat), field('Duration (minutes)', f.dur), field('Salon (IS) price', f.pis), field('Home (HS) price', f.phs)),
+    modal(svc.id ? `Edit ${svc.name}` : 'New service', h('div', {}, h('div', { class: 'grid2' }, field('Code', f.code), field('Name', f.name), field('Category', catWrap), field('Duration (minutes)', f.dur), field('Salon (IS) price', f.pis), field('Home (HS) price', f.phs)),
       field('Price type', f.type), field('Technicians who can do it', staffBox), h('label', { class: 'check' }, f.active, ' Active (shown when booking)')), async () => {
       if (!f.code.value.trim() || !f.name.value.trim() || (f.pis.value === '' && f.phs.value === '')) { toast('Code, name and at least one price (salon or home) are required', 'error'); return false; }
       return guard(async () => {
@@ -49,12 +55,25 @@ export async function mount(root) {
       }, 'Service saved');
     });
   }
+  let svcCat = 'All', svcTerm = '';
   function servicesTab() {
-    const rows = state.services.map(s => h('tr', { class: s.active ? '' : 'muted' }, h('td', {}, s.code), h('td', {}, s.name, s.active ? null : h('span', { class: 'pill' }, 'inactive')), h('td', {}, s.category), h('td', { class: 'num' }, s.duration_mins),
-      h('td', { class: 'num' }, priceCell(s, 'price_is')), h('td', { class: 'num' }, priceCell(s, 'price_hs')),
-      h('td', {}, state.technicians.filter(t => state.techServices.get(t.id)?.has(s.id)).map(t => t.name).join(', ') || h('span', { class: 'error' }, 'nobody')), h('td', {}, canEdit ? h('button', { class: 'btn small', type: 'button', onclick: () => serviceDialog(s) }, 'Edit') : null)));
+    const cats = categoriesOf(state.services);
+    if (svcCat !== 'All' && !cats.includes(svcCat)) svcCat = 'All';
+    const body = h('div', {});
+    const chips = h('div', {});
+    const draw = () => {
+      setKids(chips, categoryChips(cats, svcCat, c => { svcCat = c; draw(); }));
+      const t = svcTerm.trim().toLowerCase();
+      const list = state.services.filter(s => (svcCat === 'All' || s.category === svcCat) && (!t || `${s.name} ${s.code} ${s.category}`.toLowerCase().includes(t)));
+      const rows = list.map(s => h('tr', { class: s.active ? '' : 'muted' }, h('td', {}, s.code), h('td', {}, s.name, s.active ? null : h('span', { class: 'pill' }, 'inactive')), h('td', {}, s.category), h('td', { class: 'num' }, s.duration_mins),
+        h('td', { class: 'num' }, priceCell(s, 'price_is')), h('td', { class: 'num' }, priceCell(s, 'price_hs')),
+        h('td', {}, state.technicians.filter(t2 => state.techServices.get(t2.id)?.has(s.id)).map(t2 => t2.name).join(', ') || h('span', { class: 'error' }, 'nobody')), h('td', {}, canEdit ? h('button', { class: 'btn small', type: 'button', onclick: () => serviceDialog(s) }, 'Edit') : null)));
+      setKids(body, h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' }, h('thead', {}, h('tr', {}, ['Code', 'Service', 'Category', 'Min', 'IS price', 'HS price', 'Done by', ''].map((t2, i) => h('th', { class: i === 3 || i === 4 || i === 5 ? 'num' : '' }, t2)))), h('tbody', {}, rows.length ? rows : h('tr', {}, h('td', { colspan: 8, class: 'muted' }, 'No services here.'))))));
+    };
+    const search = h('input', { type: 'search', placeholder: 'Search services…', 'aria-label': 'Search services', value: svcTerm, oninput: e => { svcTerm = e.target.value; draw(); } });
+    draw();
     return h('section', { class: 'card' }, h('div', { class: 'row gap spread' }, h('h3', {}, `Services (${state.services.length})`), addBtn('+ New service', () => serviceDialog())),
-      h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' }, h('thead', {}, h('tr', {}, ['Code', 'Service', 'Category', 'Min', 'IS price', 'HS price', 'Done by', ''].map((t, i) => h('th', { class: i === 3 || i === 4 || i === 5 ? 'num' : '' }, t)))), h('tbody', {}, rows))));
+      search, chips, body);
   }
 
   // ---------------- combos ----------------

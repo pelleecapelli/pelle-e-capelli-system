@@ -1,10 +1,10 @@
 import {
   state, fetchBookings, fetchJobCard, searchBookings, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund,
-} from '../store.js?v=202612112001';
-import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612112001';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612112001';
-import { pickService } from '../picker.js?v=202612112001';
+} from '../store.js?v=202612112010';
+import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612112010';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612112010';
+import { pickService } from '../picker.js?v=202612112010';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -37,7 +37,7 @@ async function list(root) {
       h('div', { class: 'jc-main' },
         h('div', { class: 'jc-top' }, h('strong', { class: 'jc-name' }, b.customer_name), h('span', { class: `jc-loc ${b.location === 'HS' ? 'hs' : ''}` }, b.location === 'HS' ? 'Home' : 'Salon')),
         h('div', { class: 'jc-svcs' }, lines.map(l => h('span', { class: 'jc-svc' }, l.name))),
-        h('div', { class: 'jc-meta' }, b.ref, techs.length ? ` · ${techs.join(', ')}` : '')),
+        h('div', { class: 'jc-meta' }, b.customers?.phone ? `${b.customers.phone} · ` : '', b.ref, techs.length ? ` · ${techs.join(', ')}` : '')),
       h('div', { class: 'jc-side' }, statusBadge(b.status), total != null ? h('span', { class: 'jc-total' }, money(total)) : null));
   }
   function draw() {
@@ -51,7 +51,7 @@ async function list(root) {
     setKids(box, shown.length ? shown.map(rowFor) : [h('div', { class: 'jc-empty' }, S.rows.length ? 'Nothing with this status.' : 'No bookings for this day.')]);
   }
   const go = n => { S.date = addDays(S.date, n); S.term = ''; search.value = ''; load(); };
-  const search = h('input', { type: 'search', placeholder: 'Search reference or name…', 'aria-label': 'Search job cards', oninput: debounce(() => { S.term = search.value.trim(); load(); }, 300) });
+  const search = h('input', { type: 'search', placeholder: 'Search mobile number, name or reference…', 'aria-label': 'Search job cards', oninput: debounce(() => { S.term = search.value.trim(); load(); }, 300) });
   root.replaceChildren(h('h2', { class: 'view-title' }, 'Job cards'),
     h('div', { class: 'jc-bar' },
       h('div', { class: 'jc-nav' }, h('button', { class: 'btn', 'aria-label': 'Previous day', onclick: () => go(-1) }, '‹'), h('button', { class: 'btn', onclick: () => { S.date = todayKey(); S.term = ''; search.value = ''; load(); } }, 'Today'), h('button', { class: 'btn', 'aria-label': 'Next day', onclick: () => go(1) }, '›'), label),

@@ -1,8 +1,8 @@
-import { CONFIG } from './config.js?v=202612112001';
-const BUILD = '202612112001'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce } from './ui.js?v=202612112001';
-import { icon } from './icons.js?v=202612112001';
-import { todayKey, weekdayOf } from './logic.js?v=202612112001';
+import { CONFIG } from './config.js?v=202612112010';
+const BUILD = '202612112010'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce } from './ui.js?v=202612112010';
+import { icon } from './icons.js?v=202612112010';
+import { todayKey, weekdayOf } from './logic.js?v=202612112010';
 
 const ROUTES = {
   dashboard: { label: 'Dashboard',   icon: 'dashboard', roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },
