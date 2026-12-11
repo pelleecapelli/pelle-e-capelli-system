@@ -15,7 +15,7 @@ Staff are created from the **Staff** screen, which uses a small server function 
 
 1. Supabase → **Edge Functions** → **Deploy a new function** → **Via Editor**.
 2. Name it exactly `staff-admin`.
-3. Paste everything from `supabase/functions/staff-admin/index.ts` and click **Deploy**. Leave "Verify JWT" switched on.
+3. Paste everything from `supabase/functions/staff-admin/index.ts` and click **Deploy**. Leave "Verify JWT" as it is (if sign-in errors persist, switch it off in the function settings — the code checks the sign-in itself).
 4. Reload the app → **Staff**. You should see your own login listed and a **+ New login** button.
 
 Nobody (including Claude) needs to see your Supabase **secret / service_role key** or the **database password**. The function reads the key from Supabase itself.
