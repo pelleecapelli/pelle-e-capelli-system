@@ -96,7 +96,7 @@ export async function mount(root, { arg } = {}) {
     setKids(picker, h('option', { value: '' }, '+ Add a service or combo…'),
       h('optgroup', { label: 'Combos' }, state.combos.filter(c => c.active).map(c => {
         const p = priceFor(c, S.loc);
-        return h('option', { value: 'c:' + c.id, disabled: p == null }, `${c.code} · ${c.name} · ${p == null ? 'not at home' : money(p, 0)}`);
+        return h('option', { value: 'c:' + c.id, disabled: p == null }, `${c.code} | ${c.name} | IS ${money(c.price_is, 0)} | ${c.price_hs == null ? 'HS n/a' : `HS ${money(c.price_hs, 0)}`}`);
       })),
       ...serviceOptions(state.services, S.loc).map(g => { for (const o of g.querySelectorAll('option')) o.value = 's:' + o.value; return g; }));
   }

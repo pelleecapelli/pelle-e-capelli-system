@@ -105,7 +105,8 @@ export function serviceOptions(services, loc = 'IS') {
   return [...byCat].map(([cat, list]) =>
     h('optgroup', { label: cat }, list.map(s => {
       const p = loc === 'HS' ? s.price_hs : s.price_is;
-      return h('option', { value: s.id, disabled: p == null }, `${s.code} · ${s.name} · ${s.duration_mins} min · ${p == null ? 'not at home' : money(p, 0)}`);
+      const hs = s.price_hs == null ? 'HS n/a' : `HS ${money(s.price_hs, 0)}`;
+      return h('option', { value: s.id, disabled: p == null }, `${s.code} | ${s.name} | ${s.duration_mins} min | IS ${money(s.price_is, 0)} | ${hs}`);
     })));
 }
 
