@@ -1,13 +1,14 @@
 import { CONFIG } from './config.js';
+const BUILD = '20261211b'; // bump on every release so browsers fetch fresh screens
 import { h, toast, errMsg, debounce } from './ui.js';
 
 const ROUTES = {
-  dashboard: { label: 'Dashboard',   roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js') },
-  booking:   { label: 'New booking', roles: ['reception', 'manager'],               load: () => import('./views/booking.js') },
-  calendar:  { label: 'Calendar',    roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/calendar.js') },
-  jobcards:  { label: 'Job cards',   roles: ['reception', 'manager'],               load: () => import('./views/jobcards.js') },
-  myday:     { label: 'My day',      roles: ['technician'],                          load: () => import('./views/myday.js') },
-  customers: { label: 'Customers',   roles: ['reception', 'manager', 'owner'],      load: () => import('./views/customers.js') },
+  dashboard: { label: 'Dashboard',   roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },
+  booking:   { label: 'New booking', roles: ['reception', 'manager'],               load: () => import('./views/booking.js?v=' + BUILD) },
+  calendar:  { label: 'Calendar',    roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/calendar.js?v=' + BUILD) },
+  jobcards:  { label: 'Job cards',   roles: ['reception', 'manager'],               load: () => import('./views/jobcards.js?v=' + BUILD) },
+  myday:     { label: 'My day',      roles: ['technician'],                          load: () => import('./views/myday.js?v=' + BUILD) },
+  customers: { label: 'Customers',   roles: ['reception', 'manager', 'owner'],      load: () => import('./views/customers.js?v=' + BUILD) },
 };
 
 const loginEl = document.getElementById('login');
