@@ -1,7 +1,7 @@
-import { state, daySummary, closeDay, reopenDay, fetchClose, salonName } from '../store.js?v=202612112138';
-import { h, toast, errMsg, money, confirmDialog, downloadCSV } from '../ui.js?v=202612112138';
-import { CONFIG } from '../config.js?v=202612112138';
-import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612112138';
+import { state, daySummary, closeDay, reopenDay, fetchClose, salonName } from '../store.js?v=202612112139';
+import { h, toast, errMsg, money, confirmDialog, downloadCSV } from '../ui.js?v=202612112139';
+import { CONFIG } from '../config.js?v=202612112139';
+import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612112139';
 
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 const hhmm = iso => (iso ? timeKey(new Date(iso)) : '');
@@ -24,8 +24,8 @@ export async function mount(root, { arg } = {}) {
   const methodRows = (list, cls = '') => (list.length ? list.map(p => h('tr', {}, h('td', {}, p.method), h('td', { class: 'num' }, money(p.amount)))) : [h('tr', {}, h('td', { colspan: 2, class: 'muted' }, 'None'))]);
 
   function csvRows() {
-    const s = S.s, rows = [[salonName(), `Daily close ${S.day}`], [], ['Completed job cards'], ['Ref', 'Customer', 'Type', 'Completed', 'Technicians', 'Subtotal', 'Discount', 'VAT', 'Total', 'Invoice no']];
-    for (const j of s.jobs) rows.push([j.ref, j.customer, j.location, hhmm(j.completed_at), j.technicians, j.subtotal, j.discount, j.vat, j.total, j.invoice || '']);
+    const s = S.s, rows = [[salonName(), `Daily close ${S.day}`], [], ['Completed job cards'], ['Ref', 'Customer', 'Type', 'Completed', 'Technicians', 'Subtotal', 'Discount', 'VAT', 'Total', 'Invoice no', 'Tips']];
+    for (const j of s.jobs) rows.push([j.ref, j.customer, j.location, hhmm(j.completed_at), j.technicians, j.subtotal, j.discount, j.vat, j.total, j.invoice || '', j.tips || 0]);
     rows.push([], ['Payments by method'], ['Method', 'Amount']); s.payments.forEach(p => rows.push([p.method, p.amount]));
     rows.push([], ['Refunds approved'], ['Method', 'Amount']); s.refunds.forEach(p => rows.push([p.method, p.amount]));
     rows.push([], ['Tips collected (not sales)'], ['Technician', 'Method', 'Amount']); s.tips.forEach(t => rows.push([t.technician, t.method, t.amount]));
@@ -46,7 +46,7 @@ export async function mount(root, { arg } = {}) {
     const stamp = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Dubai', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     const foot = `${salonName()} · Daily Close Report · ${S.day}`.replace(/["\\]/g, '');
     const status = S.closed ? `Closed ${new Date(S.closed.closed_at).toLocaleString('en-GB', { timeZone: 'Asia/Dubai', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}` : 'Preview — not closed';
-    const tipsOf = n => sum(s.tips.filter(t => t.technician === n), t => t.amount);
+    const tp = v => (Number(v) > 0 ? f2(v) : '—');
     const kp = (l, v) => h('div', {}, h('span', {}, l), h('strong', {}, v));
     pr.replaceChildren(h('div', { class: 'rp' },
       h('style', {}, `@page rp { @bottom-left { content: "${foot}"; } }`),
@@ -56,17 +56,17 @@ export async function mount(root, { arg } = {}) {
       h('div', { class: 'rp-st' }, h('span', {}, 'Status: ', h('span', { class: 'rp-badge' }, status), S.closed && S.closed.note ? ` · ${S.closed.note}` : ''), h('span', {}, 'Generated ', h('b', {}, stamp))),
       h('div', { class: 'rp-kp' }, kp('Sales incl. VAT', `AED ${f2(sales)}`), kp('Sales before VAT', `AED ${f2(net)}`), kp('VAT', `AED ${f2(vat)}`), kp('Job cards', String(s.jobs.length))),
       h('h3', {}, 'Sales — completed job cards'),
-      tbl(['Ref', 'Customer', 'Technicians', 'Subtotal', 'Discount', 'VAT', 'Total'],
-        s.jobs.length ? s.jobs.map(j => tr([j.ref, j.customer, j.technicians, f2(j.subtotal), f2(j.discount), f2(j.vat), f2(j.total)], 3)) : none(7),
-        s.jobs.length ? h('tr', {}, h('td', { colspan: 3 }, 'Total (AED)'), h('td', { class: 'n' }, f2(sum(s.jobs, j => j.subtotal))), h('td', { class: 'n' }, f2(sum(s.jobs, j => j.discount))), h('td', { class: 'n' }, f2(vat)), h('td', { class: 'n' }, f2(sales))) : null, 3, false),
+      tbl(['Ref', 'Customer', 'Technicians', 'Subtotal', 'Discount', 'VAT', 'Total', 'Tips'],
+        s.jobs.length ? s.jobs.map(j => tr([j.ref, j.customer, j.technicians, f2(j.subtotal), f2(j.discount), f2(j.vat), f2(j.total), tp(j.tips)], 3)) : none(8),
+        s.jobs.length ? h('tr', {}, h('td', { colspan: 3 }, 'Total (AED)'), h('td', { class: 'n' }, f2(sum(s.jobs, j => j.subtotal))), h('td', { class: 'n' }, f2(sum(s.jobs, j => j.discount))), h('td', { class: 'n' }, f2(vat)), h('td', { class: 'n' }, f2(sales)), h('td', { class: 'n' }, tp(sum(s.jobs, j => j.tips)))) : null, 3, false),
       h('div', { class: 'rp-page2' },
         h('div', { class: 'rp-two' },
           h('div', {}, h('h3', {}, 'Payments received'), tbl(['Method', 'Amount'], s.payments.length ? s.payments.map(p => tr([p.method, f2(p.amount)])) : none(2), s.payments.length ? tr(['Total (AED)', f2(sum(s.payments, p => p.amount))]) : null)),
           h('div', {}, h('h3', {}, 'Refunds'), tbl(['Method', 'Amount'], s.refunds.length ? s.refunds.map(p => tr([p.method, f2(p.amount)])) : none(2), s.refunds.length ? tr(['Total (AED)', f2(sum(s.refunds, p => p.amount))]) : null)),
           h('div', {}, h('h3', {}, 'Tips collected (not sales)'), tbl(['Technician', 'Method', 'Amount'], s.tips.length ? s.tips.map(t => tr([t.technician, t.method, f2(t.amount)], 2)) : none(3), s.tips.length ? tr(['Total (AED)', '', f2(sum(s.tips, t => t.amount))], 2) : null, 2))),
         h('h3', {}, 'Technician commission'),
-        tbl(['Technician', 'Revenue', 'Daily quota', 'Quota', 'Commission', 'Tips'], s.commission.length ? s.commission.map(c => h('tr', {}, h('td', {}, c.technician), h('td', { class: 'n' }, f2(c.revenue)), h('td', { class: 'n' }, money(c.quota, 0).replace('AED', '').trim()), h('td', {}, c.met ? 'Reached' : 'Not reached'), h('td', { class: 'n' }, f2(c.commission)), h('td', { class: 'n' }, f2(tipsOf(c.technician))))) : none(6),
-          s.commission.length ? h('tr', {}, h('td', {}, 'Total (AED)'), h('td', { class: 'n' }, f2(sum(s.commission, c => c.revenue))), h('td', {}), h('td', {}), h('td', { class: 'n' }, f2(sum(s.commission, c => c.commission))), h('td', { class: 'n' }, f2(sum(s.commission, c => tipsOf(c.technician))))) : null),
+        tbl(['Technician', 'Revenue', 'Daily quota', 'Quota', 'Commission'], s.commission.length ? s.commission.map(c => h('tr', {}, h('td', {}, c.technician), h('td', { class: 'n' }, f2(c.revenue)), h('td', { class: 'n' }, money(c.quota, 0).replace('AED', '').trim()), h('td', {}, c.met ? 'Reached' : 'Not reached'), h('td', { class: 'n' }, f2(c.commission)))) : none(5),
+          s.commission.length ? h('tr', {}, h('td', {}, 'Total (AED)'), h('td', { class: 'n' }, f2(sum(s.commission, c => c.revenue))), h('td', {}), h('td', {}), h('td', { class: 'n' }, f2(sum(s.commission, c => c.commission)))) : null),
         s.reception.length ? [h('h3', {}, 'Reception share'), tbl(['Name', 'Salon revenue', 'Daily target', 'Share'], s.reception.map(r => tr([r.name, f2(r.salon_revenue), money(r.target, 0).replace('AED', '').trim(), f2(r.bonus)])))] : null,
         h('div', { class: 'rp-sg' }, h('div', {}, 'Prepared by'), h('div', {}, 'Reviewed by (Manager)'), h('div', {}, 'Approved by (Owner)')),
         h('p', { class: 'rp-note' }, 'All amounts in AED. Tips are not sales and are excluded from the totals above.'))));
@@ -96,8 +96,8 @@ export async function mount(root, { arg } = {}) {
         h('section', { class: 'card' }, h('h3', {}, 'Payments received'), h('table', { class: 'tbl plain' }, h('tbody', {}, methodRows(s.payments)))),
         h('section', { class: 'card' }, h('h3', {}, 'Commission'), h('table', { class: 'tbl plain' }, h('tbody', {}, s.commission.length ? s.commission.map(c => h('tr', {}, h('td', {}, c.technician), h('td', { class: 'num' }, money(c.revenue)), h('td', {}, c.met ? h('span', { class: 'pill ok' }, 'quota reached') : h('span', { class: 'pill' }, 'below quota')), h('td', { class: 'num' }, money(c.commission)))) : [h('tr', {}, h('td', { class: 'muted' }, 'No completed work'))])))),
       s.jobs.length ? h('section', { class: 'card' }, h('h3', {}, 'Completed job cards'), h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' },
-        h('thead', {}, h('tr', {}, ['Ref', 'Customer', 'Technicians', 'Completed', 'Invoice', 'Total'].map((t, i) => h('th', { class: i === 5 ? 'num' : '' }, t)))),
-        h('tbody', {}, s.jobs.map(j => h('tr', {}, h('td', {}, j.ref), h('td', {}, j.customer), h('td', {}, j.technicians), h('td', {}, hhmm(j.completed_at)), h('td', {}, j.invoice || '—'), h('td', { class: 'num' }, money(j.total)))))))) : null);
+        h('thead', {}, h('tr', {}, ['Ref', 'Customer', 'Technicians', 'Completed', 'Invoice', 'Total', 'Tips'].map((t, i) => h('th', { class: i >= 5 ? 'num' : '' }, t)))),
+        h('tbody', {}, s.jobs.map(j => h('tr', {}, h('td', {}, j.ref), h('td', {}, j.customer), h('td', {}, j.technicians), h('td', {}, hhmm(j.completed_at)), h('td', {}, j.invoice || '—'), h('td', { class: 'num' }, money(j.total)), h('td', { class: 'num' }, Number(j.tips) > 0 ? money(j.tips) : '—'))))))) : null);
 
     const acts = [
       h('button', { class: 'btn', type: 'button', onclick: () => downloadCSV(`daily-close-${S.day}.csv`, csvRows()) }, 'Download CSV'),

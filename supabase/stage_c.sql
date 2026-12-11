@@ -210,6 +210,7 @@ begin
     'jobs', coalesce((
       select jsonb_agg(jsonb_build_object('ref', b.ref, 'customer', b.customer_name, 'location', b.location, 'completed_at', b.completed_at,
                        'subtotal', t.subtotal, 'discount', t.discount, 'vat', t.vat, 'total', t.total, 'invoice', b.external_invoice_no,
+                       'tips', (select coalesce(sum(k.amount), 0) from booking_tips k where k.booking_id = b.id),
                        'technicians', (select string_agg(distinct te.name, ', ') from booking_lines l join technicians te on te.id = l.technician_id where l.booking_id = b.id and l.status = 'active')) order by b.completed_at)
         from bookings b cross join lateral public.booking_totals(b.id) t
        where b.status = 'Completed' and b.completed_at >= v_from and b.completed_at < v_to), '[]'::jsonb),
