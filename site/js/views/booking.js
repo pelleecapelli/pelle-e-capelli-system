@@ -126,28 +126,39 @@ export async function mount(root, { arg } = {}) {
   function renderCart() {
     if (!S.cart.length) { setKids(cartBox, h('p', { class: 'hint' }, 'No services yet. Add at least one.')); return; }
     const lineOf = (it, svc) => S.plan?.find(l => l.item === it && l.service.id === svc.id);
-    setKids(cartBox, ...S.cart.map((it, i) => {
+    const when = l => (l ? `${timeKey(new Date(l.start))}–${timeKey(new Date(l.end))}` : '—');
+    const rows = [];
+    S.cart.forEach((it, i) => {
+      const remove = h('button', { class: 'btn small danger', type: 'button', onclick: () => { S.cart.splice(i, 1); replan(); } }, 'Remove');
       if (it.type === 'service') {
         const l = lineOf(it, it.service);
-        return h('div', { class: 'svc-line' },
-          h('div', { class: 'svc-main' }, h('strong', {}, it.service.name), h('small', { class: 'muted' }, ` ${it.service.code} · ${it.service.duration_mins * it.qty} min${l ? ` · ${timeKey(new Date(l.start))}–${timeKey(new Date(l.end))}` : ''}`)),
-          h('div', { class: 'row gap' },
-            h('input', { type: 'number', min: 1, max: 9, value: it.qty, class: 'qty', 'aria-label': 'Quantity', onchange: e => { it.qty = Math.max(1, +e.target.value || 1); replan(); } }),
-            techSelect(it.service.id, it.techId, v => { it.techId = v; }, !it.techId && l?.techId),
-            h('span', { class: 'price' }, money(priceFor(it.service, S.loc) * it.qty)),
-            h('button', { class: 'btn small danger', type: 'button', onclick: () => { S.cart.splice(i, 1); replan(); } }, 'Remove')));
+        rows.push(h('tr', {},
+          h('td', {}, h('strong', {}, it.service.name), h('div', { class: 'muted small' }, `${it.service.code} · ${it.service.duration_mins * it.qty} min`)),
+          h('td', { class: 'nowrap' }, when(l)),
+          h('td', {}, h('input', { type: 'number', min: 1, max: 9, value: it.qty, class: 'qty', 'aria-label': 'Quantity', onchange: e => { it.qty = Math.max(1, +e.target.value || 1); replan(); } })),
+          h('td', {}, techSelect(it.service.id, it.techId, v => { it.techId = v; }, !it.techId && l?.techId)),
+          h('td', { class: 'num' }, money(priceFor(it.service, S.loc) * it.qty)),
+          h('td', {}, remove)));
+        return;
       }
-      return h('div', { class: 'svc-line combo' },
-        h('div', { class: 'svc-main' }, h('strong', {}, it.combo.name), h('small', { class: 'muted' }, ` ${it.combo.code} · ${money(priceFor(it.combo, S.loc))}`),
-          h('select', { 'aria-label': 'Combo timing', onchange: e => { it.timing = e.target.value; replan(); } },
-            h('option', { value: 'same', selected: it.timing === 'same' }, 'Same time'), h('option', { value: 'sequential', selected: it.timing === 'sequential' }, 'One after the other'))),
-        ...it.parts.map(p => {
-          const l = lineOf(it, p);
-          return h('div', { class: 'row gap sub' }, h('span', {}, `${p.name}${l ? ` · ${timeKey(new Date(l.start))}–${timeKey(new Date(l.end))}` : ''}`),
-            techSelect(p.id, it.techIds[p.id], v => { it.techIds[p.id] = v; }, !it.techIds[p.id] && l?.techId));
-        }),
-        h('div', { class: 'row gap' }, h('button', { class: 'btn small danger', type: 'button', onclick: () => { S.cart.splice(i, 1); replan(); } }, 'Remove combo')));
-    }));
+      rows.push(h('tr', { class: 'combo-head' },
+        h('td', { colspan: 2 }, h('strong', {}, it.combo.name), h('div', { class: 'muted small' }, it.combo.code)),
+        h('td', { colspan: 2 }, h('select', { 'aria-label': 'Combo timing', onchange: e => { it.timing = e.target.value; replan(); } },
+          h('option', { value: 'same', selected: it.timing === 'same' }, 'Same time'), h('option', { value: 'sequential', selected: it.timing === 'sequential' }, 'One after the other'))),
+        h('td', { class: 'num' }, money(priceFor(it.combo, S.loc))),
+        h('td', {}, remove)));
+      for (const pt of it.parts) {
+        const l = lineOf(it, pt);
+        rows.push(h('tr', { class: 'combo-part' },
+          h('td', {}, `↳ ${pt.name}`, h('div', { class: 'muted small' }, `${pt.code} · ${pt.duration_mins} min`)),
+          h('td', { class: 'nowrap' }, when(l)), h('td', {}, '1'),
+          h('td', {}, techSelect(pt.id, it.techIds[pt.id], v => { it.techIds[pt.id] = v; }, !it.techIds[pt.id] && l?.techId)),
+          h('td', { class: 'num muted' }, l ? money(l.price) : ''), h('td', {})));
+      }
+    });
+    setKids(cartBox, h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl svc-tbl' },
+      h('thead', {}, h('tr', {}, ['Service', 'Time', 'Qty', 'Technician', 'Price', ''].map((t, k) => h('th', { class: k === 4 ? 'num' : '' }, t)))),
+      h('tbody', {}, rows))));
   }
 
   // ---- planning ----

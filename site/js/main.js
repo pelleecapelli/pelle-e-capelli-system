@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js';
-const BUILD = '20261211b'; // bump on every release so browsers fetch fresh screens
+const BUILD = '20261211c'; // bump on every release so browsers fetch fresh screens
 import { h, toast, errMsg, debounce } from './ui.js';
 
 const ROUTES = {

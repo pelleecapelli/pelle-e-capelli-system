@@ -157,3 +157,11 @@ fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 .5rem;
 .time-btn.taken.active { background: #b42318; color: #fff; text-decoration: none; }
 
 .segmented.where { margin-top: .75rem; display: flex; width: fit-content; } .suggest { margin: .25rem 0 .5rem; } .suggest .hint { margin: 0; }
+
+.tbl-wrap { overflow-x: auto; margin-top: .5rem; }
+.svc-tbl { width: 100%; border-collapse: collapse; } .svc-tbl th, .svc-tbl td { padding: .5rem .5rem; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.svc-tbl th { font-size: .78rem; color: #666; text-transform: uppercase; letter-spacing: .03em; }
+.svc-tbl .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; } .svc-tbl .nowrap { white-space: nowrap; }
+.svc-tbl .small { font-size: .78rem; } .svc-tbl .qty { width: 56px; }
+.svc-tbl .combo-head td { background: #f6f7fb; } .svc-tbl .combo-part td { padding-left: 1.2rem; } .svc-tbl .combo-part td:not(:first-child) { padding-left: .5rem; }
+.svc-tbl select { max-width: 200px; }
