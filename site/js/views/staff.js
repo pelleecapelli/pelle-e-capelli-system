@@ -1,6 +1,6 @@
-import { state, fetchStaff, staffAdmin } from '../store.js?v=202612112220';
-import { h, toast, errMsg, openModal, setKids, confirmDialog } from '../ui.js?v=202612112220';
-import { WEEKDAYS, fmtDateTime } from '../logic.js?v=202612112220';
+import { state, fetchStaff, staffAdmin } from '../store.js?v=202612112223';
+import { h, toast, errMsg, openModal, setKids, confirmDialog } from '../ui.js?v=202612112223';
+import { WEEKDAYS, fmtDateTime } from '../logic.js?v=202612112223';
 
 const ROLE_LABEL = { reception: 'Reception', technician: 'Technician', manager: 'Manager', owner: 'Owner' };
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);

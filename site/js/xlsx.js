@@ -1,5 +1,5 @@
 // Excel workbooks with real tables (filters, frozen header, number formats, totals). Built in the browser with ExcelJS (loaded on first use).
-import { salonName } from './store.js?v=202612112220';
+import { salonName } from './store.js?v=202612112223';
 
 const LIB = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
 let libPromise = null;
@@ -63,8 +63,9 @@ export async function buildXlsx(spec) {
     cols.forEach((c, i) => { ws.getColumn(i + 1).width = Math.max(12, Math.min(34, (c[2] || (['m', 'n', 'p'].includes(c[1]) ? 14 : c[1] === 'd' ? 14 : 20)))); });
     if (!t.rows.length) { ws.getCell(top, 1).value = 'No data for this period.'; ws.getCell(top, 1).font = { italic: true, color: { argb: GREY } }; return; }
     let name = 'T' + (ti + 1) + '_' + String(t.sheet || t.title).replace(/[^A-Za-z0-9]/g, ''); name = name.slice(0, 40); while (tnames.has(name.toLowerCase())) name += 'x'; tnames.add(name.toLowerCase());
-    ws.addTable({ name, ref: 'A' + top, headerRow: true, totalsRow: hasFoot, style: { theme: 'TableStyleLight1', showRowStripes: false },
-      columns: cols.map((c, i) => ({ name: c[0], filterButton: true, totalsRowLabel: hasFoot && i === 0 ? 'Total' : undefined })),
+    // the total row sits directly under the table (not inside it): keeps the table definition plain so Excel opens it without repairs
+    ws.addTable({ name, ref: 'A' + top, headerRow: true, totalsRow: false, style: { theme: 'TableStyleLight1', showRowStripes: false },
+      columns: cols.map(c => ({ name: c[0], filterButton: true })),
       rows: t.rows.map(r => r.map((v, i) => cellValue(cols[i][1], v))) });
     cols.forEach((c, i) => {
       const hc = ws.getCell(top, i + 1); hc.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; hc.font = { bold: true, color: { argb: 'FFFFFFFF' } };
