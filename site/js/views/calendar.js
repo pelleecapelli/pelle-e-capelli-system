@@ -1,15 +1,15 @@
-import { state, fetchBookings, isFrontDesk, techName, worksOn } from '../store.js?v=202612112148';
-import { h, toast, errMsg } from '../ui.js?v=202612112148';
+import { state, fetchBookings, isFrontDesk, techName, worksOn } from '../store.js?v=202612112155';
+import { h, toast, errMsg, money, statusBadge, setKids, debounce } from '../ui.js?v=202612112155';
 import {
   todayKey, addDays, startOfWeek, dayRange, fmtDay, timeKey, minutesOf, minutesToTime, weekdayOf,
-  layoutLanes, dateKey, WEEKDAYS,
-} from '../logic.js?v=202612112148';
+  layoutLanes, dateKey, WEEKDAYS, jobTotals,
+} from '../logic.js?v=202612112155';
 
 const PPM = 1.5; // pixels per minute (45px per half hour)
 
 export async function mount(root) {
   const front = isFrontDesk();
-  const S = { mode: 'day', date: todayKey(), tech: front ? 'all' : state.profile.technician_id, showInactive: false, bookings: [] };
+  const S = { mode: 'day', date: todayKey(), tech: front ? 'all' : state.profile.technician_id, showInactive: false, bookings: [], view: (() => { try { return sessionStorage.getItem('calView') === 'list' ? 'list' : 'calendar'; } catch { return 'calendar'; } })(), term: '', filter: 'All' };
   const grid = h('div', { class: 'cal-wrap' });
 
   async function load() {
@@ -43,7 +43,9 @@ export async function mount(root) {
   }
 
   // ---- drawing ----
-  function draw() {
+  function draw() { syncView(); return S.view === 'list' ? drawList() : drawCal(); }
+
+  function drawCal() {
     const open = minutesOf(state.settings.open_time), close = minutesOf(state.settings.close_time);
     const height = (close - open) * PPM;
     const closedDays = state.settings.closed_weekdays || [];
@@ -115,10 +117,66 @@ export async function mount(root) {
     if (!cols.length) grid.replaceChildren(h('p', { class: 'hint' }, 'No technicians to show.'));
   }
 
+  // ---- list view: every booking in the range with its reference ----
+  const stKey = st => st.toLowerCase().replace(/\s+/g, '-');
+  const listBox = h('div', { class: 'cal-list' });
+  const chipsBox = h('div', { class: 'jc-chips' });
+  const countLbl = h('span', { class: 'muted' });
+  const search = h('input', { type: 'search', placeholder: front ? 'Search ref, name or mobile' : 'Search ref or name', 'aria-label': 'Search', oninput: debounce(() => { S.term = search.value.trim().toLowerCase(); drawList(); }, 150) });
+  function drawList() {
+    const base = S.bookings.filter(b => S.showInactive || !['Cancelled', 'No Show'].includes(b.status));
+    const term = S.term, digits = term.replace(/\D/g, '');
+    const hit = b => !term || [b.ref, b.customer_name].some(x => (x || '').toLowerCase().includes(term)) || (digits.length >= 3 && (b.customers?.phone || '').replace(/\D/g, '').includes(digits));
+    const found = base.filter(hit);
+    const order = ['Confirmed', 'Arrived', 'In Progress', 'Service Done', 'Completed', 'Cancelled', 'No Show'];
+    const counts = {}; found.forEach(b => { counts[b.status] = (counts[b.status] || 0) + 1; });
+    const opts = ['All', ...order.filter(o => counts[o])];
+    if (!opts.includes(S.filter)) S.filter = 'All';
+    setKids(chipsBox, opts.map(o => h('button', { class: `jc-chip${S.filter === o ? ' on' : ''}`, type: 'button', onclick: () => { S.filter = o; drawList(); } }, o, h('span', {}, String(o === 'All' ? found.length : counts[o])))));
+    const shown = found.filter(b => S.filter === 'All' || b.status === S.filter);
+    countLbl.textContent = `${shown.length} booking${shown.length === 1 ? '' : 's'}`;
+    const cols = ['Ref', 'Time', 'Customer', ...(front ? ['Mobile'] : []), 'Services', 'Technician', 'Type', 'Status', ...(front ? ['Total'] : [])];
+    const row = b => {
+      const lines = (b.booking_lines || []).filter(l => l.status === 'active');
+      const mine = !front ? lines.filter(l => l.technician_id === state.profile.technician_id) : lines;
+      const techs = [...new Set(lines.map(l => techName(l.technician_id)))].join(', ');
+      let total = null; try { total = jobTotals(b, b.booking_lines || []).total; } catch { /* blank */ }
+      const open = () => { location.hash = front ? `#/jobcards/${b.id}` : `#/myday/${dateKey(new Date(b.start_at))}`; };
+      return h('tr', { class: `cal-lrow st-${stKey(b.status)}`, tabindex: 0, onclick: open, onkeydown: e => { if (e.key === 'Enter') open(); } },
+        h('td', { 'data-l': 'Ref' }, h('strong', {}, b.ref)), h('td', { 'data-l': 'Time' }, timeKey(new Date(b.start_at))),
+        h('td', { 'data-l': 'Customer' }, b.customer_name),
+        front ? h('td', { 'data-l': 'Mobile' }, b.customers?.phone || '—') : null,
+        h('td', { 'data-l': 'Services', class: 'svc' }, (mine.length ? mine : lines).map(l => l.name).join(', ') || '—'),
+        h('td', { 'data-l': 'Technician' }, techs || '—'), h('td', { 'data-l': 'Type' }, b.location === 'HS' ? 'Home' : 'Salon'),
+        h('td', { 'data-l': 'Status' }, statusBadge(b.status)),
+        front ? h('td', { class: 'num', 'data-l': 'Total' }, total != null && lines.length && ['Completed', 'Service Done', 'In Progress', 'Arrived'].includes(b.status) ? money(total) : '—') : null);
+    };
+    let body = [];
+    if (S.mode === 'week') {
+      let last = null;
+      for (const b of shown) { const d = dateKey(new Date(b.start_at)); if (d !== last) { last = d; body.push(h('tr', { class: 'dayhd' }, h('td', { colspan: cols.length }, h('strong', {}, fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' }))))); } body.push(row(b)); }
+    } else body = shown.map(row);
+    setKids(listBox, shown.length
+      ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl clickable cal-ltbl' }, h('thead', {}, h('tr', {}, cols.map((c, i) => h('th', { class: c === 'Total' ? 'num' : '' }, c)))), h('tbody', {}, body)))
+      : h('div', { class: 'jc-empty' }, S.bookings.length ? 'No bookings match.' : `No bookings for this ${S.mode}.`));
+  }
+
+  const viewBtns = ['calendar', 'list'].map(v => h('button', { class: 'seg', type: 'button', onclick: () => { S.view = v; try { sessionStorage.setItem('calView', v); } catch { /* ignore */ } draw(); } }, v === 'calendar' ? 'Calendar' : 'List'));
+  const legend = h('div', { class: 'legend' },
+      ...['Confirmed', 'Arrived', 'In Progress', 'Service Done', 'Completed'].map(s => h('span', { class: `badge st-${s.toLowerCase().replace(/\s+/g, '-')}` }, s)),
+      front ? h('span', { class: 'muted' }, 'Click an empty slot to start a booking · click a booking to open its job card') : null);
+  const listBar = h('div', { class: 'row gap wrap cal-listbar' }, search, chipsBox, countLbl);
+  function syncView() {
+    viewBtns.forEach((b, i) => b.classList.toggle('active', (i === 0) === (S.view === 'calendar')));
+    legend.style.display = S.view === 'calendar' ? '' : 'none'; grid.style.display = S.view === 'calendar' ? '' : 'none';
+    listBar.style.display = S.view === 'list' ? '' : 'none'; listBox.style.display = S.view === 'list' ? '' : 'none';
+  }
+
   root.replaceChildren(
     h('div', { class: 'cal-toolbar' },
       h('h2', { class: 'view-title' }, 'Calendar'),
       h('div', { class: 'row gap wrap' },
+        h('div', { class: 'segmented' }, viewBtns),
         h('button', { class: 'btn', onclick: () => go(-1), 'aria-label': 'Previous' }, '‹'),
         h('button', { class: 'btn', onclick: () => { S.date = todayKey(); syncControls(); load(); } }, 'Today'),
         h('button', { class: 'btn', onclick: () => go(1), 'aria-label': 'Next' }, '›'),
@@ -126,9 +184,7 @@ export async function mount(root) {
         h('div', { class: 'segmented' }, modeBtns),
         front ? techSel : null,
         h('label', { class: 'check' }, inactiveChk, ' Show cancelled'))),
-    h('div', { class: 'legend' },
-      ...['Confirmed', 'Arrived', 'In Progress', 'Service Done', 'Completed'].map(s => h('span', { class: `badge st-${s.toLowerCase().replace(/\s+/g, '-')}` }, s)),
-      front ? h('span', { class: 'muted' }, 'Click an empty slot to start a booking · click a booking to open its job card') : null),
+    legend, listBar, listBox,
     grid);
 
   syncControls();

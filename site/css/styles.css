@@ -464,3 +464,18 @@ fieldset .check { width: auto; display: flex; }
 
 .rp-wrap { width: 100%; border-collapse: collapse; } .rp-wrap > thead, .rp-wrap > tfoot { display: table-header-group; } .rp-wrap > tfoot { display: table-footer-group; }
 .rp-top { height: 14mm; padding: 0; } .rp-bot { height: 4mm; padding: 0; } .rp-side { padding: 0 16mm; vertical-align: top; }
+
+/* ---- Calendar list view ---- */
+.cal-listbar { margin: .5rem 0 .75rem; align-items: center; } .cal-listbar input[type=search] { width: min(300px, 100%); } .cal-listbar .jc-chips { margin: 0; padding: 0; overflow: visible; flex-wrap: wrap; }
+.cal-list { background: var(--card, #fff); border: 1px solid var(--line); border-radius: 14px; padding: .25rem .6rem; }
+.cal-ltbl td.svc { max-width: 280px; } .cal-ltbl tr.dayhd td { background: #eef0f6; padding: .35rem .6rem; } .cal-ltbl tr.dayhd:hover { background: none; }
+.cal-ltbl tr.st-cancelled, .cal-ltbl tr.st-no-show { opacity: .7; }
+@media (max-width: 700px) {
+  .cal-ltbl thead { display: none; } .cal-ltbl, .cal-ltbl tbody, .cal-ltbl tr, .cal-ltbl td { display: block; width: 100%; }
+  .cal-ltbl tr.cal-lrow { border: 1px solid var(--line); border-left: 4px solid var(--st-confirmed); border-radius: 10px; margin: .5rem 0; padding: .4rem .6rem; background: #fff; }
+  .cal-ltbl tr.cal-lrow td { border: 0; padding: .1rem 0; text-align: left; } .cal-ltbl tr.cal-lrow td.num { text-align: left; }
+  .cal-ltbl tr.cal-lrow td::before { content: attr(data-l) ': '; color: var(--muted); font-size: .75rem; }
+  .cal-ltbl tr.cal-lrow td[data-l=Ref]::before, .cal-ltbl tr.cal-lrow td[data-l=Status]::before { content: ''; }
+  .cal-ltbl tr.st-in-progress { border-left-color: var(--st-in-progress); } .cal-ltbl tr.st-completed { border-left-color: var(--st-completed); } .cal-ltbl tr.st-service-done { border-left-color: var(--st-service-done); } .cal-ltbl tr.st-arrived { border-left-color: #0e8f9c; }
+  .cal-ltbl tr.dayhd { margin-top: .6rem; }
+}
