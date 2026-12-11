@@ -1,7 +1,8 @@
-import { state, reportData, commissionDays, receptionBonusDays, salonName } from '../store.js?v=202612112213';
-import { h, toast, errMsg, downloadCSV, setKids } from '../ui.js?v=202612112213';
-import { todayKey, addDays, startOfWeek, fmtDay } from '../logic.js?v=202612112213';
-import { printDoc } from '../printdoc.js?v=202612112213';
+import { state, reportData, commissionDays, receptionBonusDays, salonName } from '../store.js?v=202612112220';
+import { h, toast, errMsg, setKids } from '../ui.js?v=202612112220';
+import { todayKey, addDays, startOfWeek, fmtDay } from '../logic.js?v=202612112220';
+import { printDoc } from '../printdoc.js?v=202612112220';
+import { downloadXlsx } from '../xlsx.js?v=202612112220';
 
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 const num = v => Number(v || 0);
@@ -38,12 +39,12 @@ const REPORTS = [
     const names = [...new Set([...tech.tables[0].rows.map(r => r[0]), ...com.tables[0].rows.map(r => r[0])])].sort();
     const perf = names.map(n => { const a = tech.tables[0].rows.find(r => r[0] === n), c = com.tables[0].rows.find(r => r[0] === n); return [n, a ? a[1] : 0, a ? a[3] : 0, c ? c[4] : 0, c ? c[5] : 0, a ? a[5] : 0]; });
     return { kpis: sales.kpis.slice(0, 3).concat([kpiM('Tips collected', sum(d.tips, t => t.amount))]),
-      tables: [{ ...sales.tables[0], title: 'Summary by day' }, { ...cat.tables[0], title: 'Sales by category' },
-        { title: `Job cards — all completed (${d.jobs.length})`, cols: [['Date', 'd'], ['Ref'], ['Customer'], ['Technicians'], ['Payment'], ['Subtotal', 'm'], ['Discount', 'm'], ['VAT', 'm'], ['Total', 'm'], ['Tips']], rows: jobRows, pageBreak: true,
+      tables: [{ ...sales.tables[0], title: 'Summary by day', sheet: 'Daily' }, { ...cat.tables[0], title: 'Sales by category', sheet: 'Categories' },
+        { title: `Job cards — all completed (${d.jobs.length})`, cols: [['Date', 'd'], ['Ref'], ['Customer'], ['Technicians'], ['Payment'], ['Subtotal', 'm'], ['Discount', 'm'], ['VAT', 'm'], ['Total', 'm'], ['Tips']], rows: jobRows, pageBreak: true, sheet: 'Job cards',
           foot: jobRows.length ? ['Total', '', '', '', '', sum(d.jobs, j => j.subtotal), sum(d.jobs, j => j.discount), sum(d.jobs, j => j.vat), sum(d.jobs, j => j.total), sum(d.jobs, j => j.tips)] : null },
-        { ...pay.tables[0], pageBreak: true, side: true }, { ...pay.tables[2], title: 'Refunds', side: true }, { ...com.tables[1], side: true },
-        { title: 'Technician performance & commission', cols: [['Technician'], ['Job cards', 'n'], ['Revenue', 'm'], ['Days quota reached', 'n'], ['Commission', 'm'], ['Tips', 'm']], rows: perf, foot: perf.length ? ['Total', sum(perf, r => r[1]), sum(perf, r => r[2]), sum(perf, r => r[3]), sum(perf, r => r[4]), sum(perf, r => r[5])] : null },
-        ...(rec.tables[0].rows.length ? [{ ...rec.tables[0], title: 'Reception share' }] : [])],
+        { ...pay.tables[0], pageBreak: true, side: true, sheet: 'Payments' }, { ...pay.tables[2], title: 'Refunds', side: true, sheet: 'Refunds' }, { ...com.tables[1], side: true, sheet: 'Tips' },
+        { sheet: 'Team', title: 'Technician performance & commission', cols: [['Technician'], ['Job cards', 'n'], ['Revenue', 'm'], ['Days quota reached', 'n'], ['Commission', 'm'], ['Tips', 'm']], rows: perf, foot: perf.length ? ['Total', sum(perf, r => r[1]), sum(perf, r => r[2]), sum(perf, r => r[3]), sum(perf, r => r[4]), sum(perf, r => r[5])] : null },
+        ...(rec.tables[0].rows.length ? [{ ...rec.tables[0], title: 'Reception share', sheet: 'Reception' }] : [])],
       note: 'Completed job cards only, counted on the day they were completed. Revenue is before discount and VAT. Tips are not sales.', signoff: true };
   } },
   { id: 'sales', group: 'Sales', title: 'Sales summary', compare: true, build: ({ d, p }) => {
@@ -207,19 +208,19 @@ export async function mount(root) {
     const rep = REPORTS.find(r => r.id === S.rep), res = S.result;
     setKids(out,
       h('div', { class: 'rep-head' }, h('div', {}, h('h3', {}, rep.title), h('div', { class: 'muted' }, rangeText(), rep.compare && res.compareLabel ? ` · compared with ${res.compareLabel}` : '')),
-        h('div', { class: 'row gap wrap' }, h('button', { class: 'btn', type: 'button', onclick: () => exportCSV(rep, res) }, 'Download CSV'), h('button', { class: rep.id === 'full' ? 'btn primary' : 'btn', type: 'button', onclick: () => exportPDF(rep, res) }, 'Download PDF'),
-          rep.id === 'full' ? null : h('button', { class: 'btn primary', type: 'button', onclick: () => downloadFull('pdf') }, 'Download full report'))),
+        h('div', { class: 'row gap wrap' }, h('button', { class: rep.id === 'full' ? 'btn primary' : 'btn', type: 'button', onclick: () => exportExcel(rep, res) }, 'Download Excel'), h('button', { class: 'btn', type: 'button', onclick: () => exportPDF(rep, res) }, 'Download PDF'),
+          rep.id === 'full' ? null : [h('button', { class: 'btn primary', type: 'button', onclick: () => downloadFull('excel') }, 'Full report (Excel)'), h('button', { class: 'btn primary', type: 'button', onclick: () => downloadFull('pdf') }, 'Full report (PDF)')])),
       h('div', { class: 'kpis' }, res.kpis.map(k => h('div', { class: 'kpi' }, h('strong', {}, k.v), h('span', {}, k.l), delta(k)))),
       res.tables.map(t => h('section', { class: 'card' }, h('h3', {}, t.title), tableEl(t))),
       res.note ? h('p', { class: 'hint' }, res.note) : null);
   }
 
-  function exportCSV(rep, res) {
-    const one = v => (typeof v === 'string' ? v.replace(/\n/g, '; ') : v);
-    const rows = [[salonName(), rep.title], [rangeText()], [], ...res.kpis.map(k => [k.l, k.v]), []];
-    for (const t of res.tables) { rows.push([t.title], t.cols.map(c => c[0])); t.rows.forEach(r => rows.push(r.map((v, i) => (['m', 'n', 'p'].includes(t.cols[i][1]) ? Number(v || 0) : one(v) ?? '')))); if (t.foot && t.rows.length) rows.push(t.foot.map((v, i) => (i === 0 ? v : one(v) ?? ''))); rows.push([]); }
-    if (res.note) rows.push([res.note]);
-    downloadCSV(`${rep.title} ${S.from}${S.to === S.from ? '' : ' to ' + S.to}.csv`.replace(/[&#'"]/g, ''), rows);
+  const fileBase = rep => `${rep.title} ${S.from}${S.to === S.from ? '' : ' to ' + S.to}`.replace(/[&#'"]/g, '');
+  async function exportExcel(rep, res) {
+    try {
+      await downloadXlsx({ fileName: fileBase(rep), title: rep.title, subtitle: rangeText(), kpis: res.kpis, note: res.note,
+        tables: res.tables.map(t => ({ sheet: t.sheet || t.title, title: t.title, cols: t.cols.map(c => [c[0], c[1] || '']), rows: t.rows, foot: t.foot })) });
+    } catch (e) { toast(errMsg(e), 'error'); }
   }
   function exportPDF(rep, res) {
     printDoc({ title: rep.title, subtitle: rangeText(), kpis: res.kpis.map(k => ({ l: k.l, v: k.v })), note: res.note, signoff: !!res.signoff,
@@ -235,7 +236,7 @@ export async function mount(root) {
     return { ...built, compareLabel: rep.compare ? `${dLbl(pf)}${pf === pt ? '' : ' – ' + dLbl(pt)}` : '' };
   }
   async function downloadFull(kind) {
-    try { const rep = REPORTS.find(r => r.id === 'full'); const res = await compute(rep); (kind === 'csv' ? exportCSV : exportPDF)(rep, res); } catch (e) { toast(errMsg(e), 'error'); }
+    try { const rep = REPORTS.find(r => r.id === 'full'); const res = await compute(rep); (kind === 'excel' ? exportExcel : exportPDF)(rep, res); } catch (e) { toast(errMsg(e), 'error'); }
   }
 
   let seq = 0;

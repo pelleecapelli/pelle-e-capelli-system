@@ -1,8 +1,10 @@
-import { state, daySummary, closeDay, reopenDay, fetchClose, salonName } from '../store.js?v=202612112213';
-import { h, toast, errMsg, money, confirmDialog, downloadCSV } from '../ui.js?v=202612112213';
-import { CONFIG } from '../config.js?v=202612112213';
-import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612112213';
+import { state, daySummary, closeDay, reopenDay, fetchClose, salonName } from '../store.js?v=202612112220';
+import { h, toast, errMsg, money, confirmDialog } from '../ui.js?v=202612112220';
+import { downloadXlsx } from '../xlsx.js?v=202612112220';
+import { CONFIG } from '../config.js?v=202612112220';
+import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612112220';
 
+const num = v => Number(v || 0);
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 const tipsOf = j => (Array.isArray(j.tips) ? j.tips : []);
 const payOf = j => (Array.isArray(j.pay) ? j.pay : []);
@@ -29,15 +31,22 @@ export async function mount(root, { arg } = {}) {
 
   const methodRows = (list, cls = '') => (list.length ? list.map(p => h('tr', {}, h('td', {}, p.method), h('td', { class: 'num' }, money(p.amount)))) : [h('tr', {}, h('td', { colspan: 2, class: 'muted' }, 'None'))]);
 
-  function csvRows() {
-    const s = S.s, rows = [[salonName(), `Daily close ${S.day}`], [], ['Completed job cards'], ['Ref', 'Customer', 'Type', 'Completed', 'Technicians', 'Subtotal', 'Discount', 'VAT', 'Total', 'Invoice no', 'Payment', 'Tips']];
-    for (const j of s.jobs) rows.push([j.ref, j.customer, j.location, hhmm(j.completed_at), j.technicians, j.subtotal, j.discount, j.vat, j.total, j.invoice || '', payText(j), tipText(j)]);
-    rows.push([], ['Payments by method'], ['Method', 'Amount']); s.payments.forEach(p => rows.push([p.method, p.amount]));
-    rows.push([], ['Refunds approved'], ['Method', 'Amount']); s.refunds.forEach(p => rows.push([p.method, p.amount]));
-    rows.push([], ['Tips collected (not sales)'], ['Technician', 'Method', 'Amount']); s.tips.forEach(t => rows.push([t.technician, t.method, t.amount]));
-    rows.push([], ['Commission'], ['Technician', 'Revenue', 'Quota', 'Rate', 'Quota reached', 'Commission']); s.commission.forEach(c => rows.push([c.technician, c.revenue, c.quota, c.rate, c.met ? 'yes' : 'no', c.commission]));
-    rows.push([], ['Reception share'], ['Name', 'Salon revenue', 'Target', 'Share']); s.reception.forEach(r => rows.push([r.name, r.salon_revenue, r.target, r.bonus]));
-    return rows;
+  async function exportExcel() {
+    const s = S.s, f = v => v;
+    try {
+      await downloadXlsx({ fileName: `Daily close ${S.day}`, title: 'Daily Close Report', subtitle: fmtDayLong(S.day) + (S.closed ? ' · Closed' : ' · Not closed yet — preview'),
+        kpis: [{ l: 'Sales incl. VAT', v: 'AED ' + sum(s.jobs, j => j.total).toFixed(2), cur: sum(s.jobs, j => j.total) }, { l: 'VAT', v: 'AED ' + sum(s.jobs, j => j.vat).toFixed(2), cur: sum(s.jobs, j => j.vat) }, { l: 'Job cards', v: String(s.jobs.length), cur: s.jobs.length }, { l: 'Tips collected (not sales)', v: 'AED ' + sum(s.tips, t => t.amount).toFixed(2), cur: sum(s.tips, t => t.amount) }],
+        tables: [
+          { sheet: 'Job cards', title: 'Completed job cards', cols: [['Ref'], ['Customer'], ['Type'], ['Completed'], ['Technicians'], ['Payment'], ['Subtotal', 'm'], ['Discount', 'm'], ['VAT', 'm'], ['Total', 'm'], ['Tips'], ['Invoice no']],
+            rows: s.jobs.map(j => [j.ref, j.customer, j.location === 'HS' ? 'Home' : 'Salon', hhmm(j.completed_at), j.technicians, payOf(j).length === 1 ? payOf(j)[0].method : payOf(j).map(x => `${x.method} ${fm(x.amount)}`).join('\n'), j.subtotal, j.discount, j.vat, j.total, tipsOf(j).map(t => `${t.technician} ${fm(t.amount)}`).join('\n'), j.invoice || '']),
+            foot: s.jobs.length ? ['Total', '', '', '', '', '', sum(s.jobs, j => j.subtotal), sum(s.jobs, j => j.discount), sum(s.jobs, j => j.vat), sum(s.jobs, j => j.total), '', ''] : null },
+          { sheet: 'Payments', title: 'Payments by method', cols: [['Method'], ['Amount', 'm']], rows: s.payments.map(p => [p.method, p.amount]), foot: s.payments.length ? ['Total', sum(s.payments, p => p.amount)] : null },
+          { sheet: 'Refunds', title: 'Refunds approved', cols: [['Method'], ['Amount', 'm']], rows: s.refunds.map(p => [p.method, p.amount]), foot: s.refunds.length ? ['Total', sum(s.refunds, p => p.amount)] : null },
+          { sheet: 'Tips', title: 'Tips collected (not sales)', cols: [['Technician'], ['Method'], ['Amount', 'm']], rows: s.tips.map(t => [t.technician, t.method, t.amount]), foot: s.tips.length ? ['Total', '', sum(s.tips, t => t.amount)] : null },
+          { sheet: 'Commission', title: 'Commission', cols: [['Technician'], ['Revenue', 'm'], ['Daily quota', 'm'], ['Rate', 'p'], ['Quota reached'], ['Commission', 'm']], rows: s.commission.map(c => [c.technician, c.revenue, c.quota, num(c.rate) * 100, c.met ? 'Yes' : 'No', c.commission]), foot: s.commission.length ? ['Total', sum(s.commission, c => c.revenue), '', '', '', sum(s.commission, c => c.commission)] : null },
+          { sheet: 'Reception', title: 'Reception share', cols: [['Name'], ['Salon revenue', 'm'], ['Daily target', 'm'], ['Share', 'm']], rows: s.reception.map(r => [r.name, r.salon_revenue, r.target, r.bonus]) },
+        ] });
+    } catch (e) { toast(errMsg(e), 'error'); }
   }
 
   // The printable report (A4): letterhead, key figures, job cards, then a separate page with all the other details.
@@ -115,7 +124,7 @@ export async function mount(root, { arg } = {}) {
         h('tbody', {}, s.jobs.map(j => h('tr', {}, h('td', {}, j.ref), h('td', {}, j.customer), h('td', {}, j.technicians), h('td', {}, payText(j) || '—'), h('td', {}, hhmm(j.completed_at)), h('td', {}, j.invoice || '—'), h('td', { class: 'num' }, money(j.total)), h('td', { class: 'num' }, tipsOf(j).length ? h('div', {}, tipsOf(j).map(t => h('div', {}, `${t.technician} ${fm(t.amount)}`))) : '—'))))))) : null);
 
     const acts = [
-      h('button', { class: 'btn', type: 'button', onclick: () => downloadCSV(`daily-close-${S.day}.csv`, csvRows()) }, 'Download CSV'),
+      h('button', { class: 'btn', type: 'button', onclick: exportExcel }, 'Download Excel'),
       h('button', { class: 'btn', type: 'button', onclick: printReport }, 'Download PDF'),
     ];
     if (!closed && front) acts.push(h('button', { class: 'btn primary', type: 'button', disabled: open.length > 0, onclick: async () => {

@@ -1,6 +1,7 @@
-import { state, techName, commissionDays, receptionBonusDays, fetchTipsOwed, fetchPayouts, payOutTips, signoffPayout } from '../store.js?v=202612112213';
-import { h, toast, errMsg, money, confirmDialog, downloadCSV, openModal } from '../ui.js?v=202612112213';
-import { todayKey, addDays, startOfWeek, fmtDay, fmtDateTime } from '../logic.js?v=202612112213';
+import { state, techName, commissionDays, receptionBonusDays, fetchTipsOwed, fetchPayouts, payOutTips, signoffPayout } from '../store.js?v=202612112220';
+import { downloadXlsx } from '../xlsx.js?v=202612112220';
+import { h, toast, errMsg, money, confirmDialog, openModal } from '../ui.js?v=202612112220';
+import { todayKey, addDays, startOfWeek, fmtDay, fmtDateTime } from '../logic.js?v=202612112220';
 
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 
@@ -36,8 +37,9 @@ export async function mount(root) {
       }
       const rows = [...byTech.values()].sort((a, b) => b.revenue - a.revenue);
       const commissionCard = h('section', { class: 'card' }, h('div', { class: 'row gap spread' }, h('h3', {}, 'Technician commission'),
-        h('button', { class: 'btn small no-print', type: 'button', onclick: () => downloadCSV(`commission-${S.from}-to-${S.to}.csv`,
-          [['Date', 'Technician', 'Revenue (before VAT)', 'Daily quota', 'Rate', 'Quota reached', 'Commission'], ...com.map(c => [c.day, c.name, c.revenue, c.quota, c.rate, c.quota_met ? 'yes' : 'no', c.commission])]) }, 'Download CSV')),
+        h('button', { class: 'btn small no-print', type: 'button', onclick: async () => { try { await downloadXlsx({ fileName: `Commission ${S.from} to ${S.to}`, title: 'Technician commission', subtitle: `${S.from} – ${S.to}`, summary: false, tables: [
+          { sheet: 'By technician', title: 'Commission by technician', cols: [['Technician'], ['Days worked', 'n'], ['Days quota reached', 'n'], ['Revenue (before VAT)', 'm'], ['Commission', 'm']], rows: rows.map(r => [r.name, r.days, r.met, r.revenue, r.commission]), foot: rows.length ? ['Total', sum(rows, r => r.days), sum(rows, r => r.met), sum(rows, r => r.revenue), sum(rows, r => r.commission)] : null },
+          { sheet: 'Day by day', title: 'Commission day by day', cols: [['Date', 'd'], ['Technician'], ['Revenue (before VAT)', 'm'], ['Daily quota', 'm'], ['Rate', 'p'], ['Quota reached'], ['Commission', 'm']], rows: com.map(c => [c.day, c.name, c.revenue, c.quota, Number(c.rate) * 100, c.quota_met ? 'Yes' : 'No', c.commission]), foot: com.length ? ['Total', '', sum(com, c => c.revenue), '', '', '', sum(com, c => c.commission)] : null }] }); } catch (e) { toast(errMsg(e), 'error'); } } }, 'Download Excel')),
         h('p', { class: 'hint' }, 'Completed job cards only, before VAT. Each day stands alone: once a technician reaches the daily quota, the rate applies to that whole day’s total.'),
         rows.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' },
           h('thead', {}, h('tr', {}, ['Technician', 'Days worked', 'Quota reached', 'Revenue', 'Commission'].map((t, i) => h('th', { class: i > 0 ? 'num' : '' }, t)))),
