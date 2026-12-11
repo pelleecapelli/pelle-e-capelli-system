@@ -1,10 +1,10 @@
 import {
   state, fetchBookings, fetchJobCard, searchBookings, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund,
-} from '../store.js?v=202612112104';
-import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612112104';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612112104';
-import { pickService } from '../picker.js?v=202612112104';
+} from '../store.js?v=202612112115';
+import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612112115';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612112115';
+import { pickService } from '../picker.js?v=202612112115';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -198,11 +198,14 @@ async function detail(root, id) {
       const acts = [];
       if (!cancelled && l.confirmed && l.price_type === 'from' && !l.combo_id && front && open) acts.push(btn(l.price_confirmed ? 'Edit price' : 'Set price', l.price_confirmed ? 'small' : 'small primary', () => priceDialog(l)));
       if (!cancelled && !l.confirmed && front && open) acts.push(btn('Confirm', 'small primary', () => act(() => confirmLine(l.id, true), 'Extra confirmed')), btn('Reject', 'small danger-ghost', () => act(() => confirmLine(l.id, false), 'Extra rejected')));
+      const autoExtra = !cancelled && l.confirmed && l.kind === 'additional' && l.reported_by === 'technician' && !completed;
+      if (autoExtra && front) acts.push(btn('Reject', 'small danger-ghost', async () => { if (await confirmDialog(`Reject ${l.name} added by the technician? It is removed from the job card.`, 'Reject', true)) act(() => confirmLine(l.id, false), 'Extra rejected'); }));
       if (!cancelled && l.confirmed && canCancelLine) acts.push(btn('Cancel', 'small danger-ghost', () => cancelLineDialog(l, b)));
-      return h('tr', { class: cancelled ? 'line-cancelled' : '' },
+      return h('tr', { class: `${cancelled ? 'line-cancelled' : ''}${(autoExtra || (!l.confirmed && !cancelled)) ? ' line-review' : ''}` },
         h('td', {}, `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`, h('div', { class: 'muted small' }, `${l.code}${l.combo_code ? ` · combo ${l.combo_code}` : ''}${l.kind === 'additional' ? ' · extra' : ''}`),
           cancelled ? h('div', { class: 'small error' }, `Cancelled: ${l.cancel_reason}`) : null,
-          !l.confirmed && !cancelled ? h('div', { class: 'small flag' }, 'Reported by technician — needs confirming') : null),
+          !l.confirmed && !cancelled ? h('div', { class: 'small flag' }, 'Reported by technician — needs confirming') : null,
+          autoExtra ? h('div', { class: 'small flag' }, 'Added by the technician — counted in the total, please review') : null),
         h('td', {}, techName(l.technician_id)), h('td', { class: 'nowrap' }, `${timeKey(new Date(l.start_at))}–${timeKey(new Date(l.end_at))}`),
         h('td', { class: 'num' }, money(cancelled || !l.confirmed ? 0 : Number(l.price) * l.qty),
           l.price_type === 'from' && !cancelled ? h('div', { class: l.price_confirmed ? 'muted small' : 'small flag' }, l.price_confirmed ? `from ${money(l.list_price)}${l.price_reason ? ` · ${l.price_reason}` : ''}` : `from ${money(l.list_price)} · final price not set`) : null),

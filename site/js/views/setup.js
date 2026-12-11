@@ -1,8 +1,8 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
-  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin } from '../store.js?v=202612112104';
-import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612112104';
-import { WEEKDAYS, todayKey } from '../logic.js?v=202612112104';
+  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin } from '../store.js?v=202612112115';
+import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612112115';
+import { WEEKDAYS, todayKey } from '../logic.js?v=202612112115';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));
@@ -223,6 +223,7 @@ export async function mount(root) {
       vat: h('input', { type: 'number', min: 0, max: 100, step: '0.1', value: +(Number(s.vat_rate) * 100).toFixed(2) }), cap: h('input', { type: 'number', min: 0, max: 100, step: '1', value: +(Number(s.discount_cap) * 100).toFixed(1) }),
       late: h('input', { type: 'number', min: 0, max: 48, value: s.late_change_hours }), backup: h('select', {}, WEEKDAYS.map((d, i) => h('option', { value: i, selected: i === s.backup_weekday }, d))),
       afterDisc: h('input', { type: 'checkbox', checked: !!s.commission_after_discount }),
+      extras: h('select', {}, h('option', { value: 'confirm', selected: s.extras_need_confirmation !== false }, 'Reception must confirm each one (recommended)'), h('option', { value: 'now', selected: s.extras_need_confirmation === false }, 'Count immediately; reception reviews and can reject')),
       dreasons: h('textarea', { rows: 5 }, (s.discount_reasons || []).join('\n')), preasons: h('textarea', { rows: 5 }, (s.price_reasons || []).join('\n')) };
     f.dreasons.value = (s.discount_reasons || []).join('\n'); f.preasons.value = (s.price_reasons || []).join('\n');
     const lines = el => el.value.split('\n').map(x => x.trim()).filter(Boolean);
@@ -230,13 +231,15 @@ export async function mount(root) {
       h('div', { class: 'grid3' }, field('Salon name', f.name), field('Tax registration no. (TRN)', f.trn), field('VAT %', f.vat), field('Opens', f.open), field('Closes', f.close), field('Booking time step', f.slot),
         field('Cleaning buffer between clients (min)', f.buffer), field('Maximum discount (% of subtotal)', f.cap), field('Flag changes within (hours of the start)', f.late), field('Weekly backup reminder on', f.backup)),
       field('Closed days', dayChecks(closed, (i, on) => (on ? closed.add(i) : closed.delete(i)))),
+      field('Extra services reported by technicians', f.extras),
+      h('p', { class: 'hint' }, 'Reception can always add extras themselves. This only decides what happens when a technician adds one.'),
       h('label', { class: 'check' }, f.afterDisc, ' Calculate commission after discounts (off = on the price before the discount)'),
       h('div', { class: 'grid2' }, field('Discount reasons (one per line)', f.dreasons), field('Price-change reasons (one per line)', f.preasons)),
       canEdit ? h('button', { class: 'btn primary', type: 'button', onclick: () => {
         if (f.open.value >= f.close.value) { toast('Closing time must be after opening time', 'error'); return; }
         guard(() => saveSettings({ salon_name: f.name.value.trim() || 'Salon', trn: f.trn.value.trim() || null, open_time: f.open.value, close_time: f.close.value, slot_minutes: num(f.slot, 30), buffer_minutes: Math.max(0, num(f.buffer)),
           vat_rate: Math.max(0, num(f.vat)) / 100, discount_cap: Math.min(1, Math.max(0, num(f.cap)) / 100), late_change_hours: Math.max(0, num(f.late)), backup_weekday: num(f.backup), closed_weekdays: [...closed],
-          commission_after_discount: f.afterDisc.checked, discount_reasons: lines(f.dreasons), price_reasons: lines(f.preasons) }), 'Settings saved');
+          commission_after_discount: f.afterDisc.checked, extras_need_confirmation: f.extras.value !== 'now', discount_reasons: lines(f.dreasons), price_reasons: lines(f.preasons) }), 'Settings saved');
       } }, 'Save settings') : null);
   }
 

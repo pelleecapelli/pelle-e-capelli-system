@@ -436,3 +436,5 @@ fieldset .check { width: auto; display: flex; }
 .toast-ic { flex: none; width: 1.4rem; height: 1.4rem; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.22); font-weight: 800; font-size: .85rem; }
 .toast-msg { flex: 1; min-width: 0; overflow-wrap: anywhere; } .toast-x { flex: none; background: transparent; border: 0; color: #fff; font-size: 1rem; cursor: pointer; padding: 0 .2rem; min-width: 32px; min-height: 28px; }
 .toast.error { color: #fff; background: #b42318; box-shadow: 0 8px 26px rgba(180, 35, 24, .35); } .toast.error .toast-msg, .toast.error .toast-x { color: #fff; }
+.tbl tr.line-review td, .svc-tbl tr.line-review td { background: #fffaf0; } .tbl tr.line-review td:first-child, .svc-tbl tr.line-review td:first-child { box-shadow: inset 4px 0 0 #d4a24a; }
+.sum-row.pending { color: #8a5a00; font-size: .9rem; }

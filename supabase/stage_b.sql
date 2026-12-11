@@ -8,6 +8,7 @@
 alter table public.settings
   add column if not exists discount_reasons text[] not null default
     array['Loyal customer','Service recovery','Friends & family','Promotion','Other'];
+alter table public.settings add column if not exists extras_need_confirmation boolean not null default true;
 
 alter table public.booking_lines add column if not exists confirmed boolean not null default true;  -- false = reported by a technician, waiting for reception
 
@@ -107,7 +108,7 @@ end $$;
 create or replace function public.add_line(p_booking uuid, p_service uuid, p_qty int default 1, p_tech uuid default null)
 returns public.booking_lines
 language plpgsql security definer set search_path = public as $$
-declare v_role text := public.current_role_name(); b bookings; s services; v_tech uuid; v_price numeric; v_line booking_lines; v_front boolean;
+declare v_role text := public.current_role_name(); b bookings; s services; v_tech uuid; v_price numeric; v_line booking_lines; v_front boolean; v_conf boolean;
 begin
   select * into b from bookings where id = p_booking for update;
   if not found then raise exception 'Booking not found'; end if;
@@ -121,6 +122,8 @@ begin
   else raise exception 'Not allowed' using errcode = '42501';
   end if;
   if v_tech is null then raise exception 'Choose the technician who did the service'; end if;
+  -- an extra counts at once when reception added it, or when the salon setting says technicians' extras need no confirmation
+  v_conf := v_front or not coalesce((select extras_need_confirmation from settings where id = 1), true);
   select * into s from services where id = p_service and active;
   if not found then raise exception 'Service not available'; end if;
   v_price := case when b.location = 'HS' then s.price_hs else s.price_is end;
@@ -133,10 +136,10 @@ begin
                              technician_id, start_at, end_at, kind, reported_by, confirmed)
   values (p_booking, coalesce((select max(group_no) from booking_lines where booking_id = p_booking), 0) + 1, s.id, s.code, s.name,
           s.duration_mins, v_price, v_price, p_qty, v_tech, b.end_at, b.end_at + make_interval(mins => s.duration_mins * p_qty),
-          'additional', case when v_front then 'reception' else 'technician' end, v_front)
+          'additional', case when v_front then 'reception' else 'technician' end, v_conf)
   returning * into v_line;
-  if v_front then perform public._discount_recheck(p_booking); end if;
-  perform public._event(p_booking, 'line_added', jsonb_build_object('service', s.name, 'qty', p_qty, 'confirmed', v_front));
+  if v_conf then perform public._discount_recheck(p_booking); end if;
+  perform public._event(p_booking, 'line_added', jsonb_build_object('service', s.name, 'qty', p_qty, 'confirmed', v_conf));
   return v_line;
 end $$;
 
@@ -147,7 +150,8 @@ declare l booking_lines; b bookings;
 begin
   if not public.is_front_desk() then raise exception 'Not allowed' using errcode = '42501'; end if;
   select * into l from booking_lines where id = p_line;
-  if not found or l.confirmed or l.kind <> 'additional' then raise exception 'Nothing to confirm'; end if;
+  -- reject also works on a technician's extra that counted at once (setting: no confirmation needed)
+  if not found or l.kind <> 'additional' or (l.confirmed and (p_accept or l.reported_by is distinct from 'technician')) then raise exception 'Nothing to confirm'; end if;
   select * into b from bookings where id = l.booking_id for update;
   perform public._lock_check(b, array['Arrived','In Progress','Service Done']);
   if p_accept then
@@ -156,6 +160,7 @@ begin
     perform public._event(l.booking_id, 'line_confirmed', jsonb_build_object('service', l.name));
   else
     delete from booking_lines where id = p_line;
+    if l.confirmed then perform public._discount_recheck(l.booking_id); end if;
     perform public._event(l.booking_id, 'line_rejected', jsonb_build_object('service', l.name));
   end if;
 end $$;

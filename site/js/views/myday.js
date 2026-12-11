@@ -1,7 +1,23 @@
-import { state, fetchBookings, setStatus, techName, addLine, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612112104';
-import { pickService } from '../picker.js?v=202612112104';
-import { h, toast, errMsg, confirmDialog, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612112104';
-import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612112104';
+import { state, fetchBookings, setStatus, techName, addLine, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612112115';
+import { pickService } from '../picker.js?v=202612112115';
+import { h, toast, errMsg, openModal, confirmDialog, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612112115';
+import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612112115';
+
+// "Service done": an optional note to reception first (e.g. which extras were done, or the price when it is not fixed)
+function finishDialog(b, onDone) {
+  const note = h('textarea', { rows: 5, maxlength: 1000, placeholder: 'e.g. Also did nail art on both hands, customer agreed. Or: starting-price service, final price should be …', 'aria-label': 'Note to reception' });
+  openModal('Service done', h('div', { class: 'stack' },
+    h('p', {}, h('strong', {}, b.customer_name)),
+    h('label', { class: 'field' }, h('span', {}, 'Note to reception (optional)'), note),
+    h('p', { class: 'hint' }, 'Tell reception about extras you did, a price that is not fixed, or anything else they need before they complete the job card.')),
+    [{ label: 'Service done', class: 'primary', onClick: async close => {
+      try {
+        if (note.value.trim()) await addBookingNote(b.id, note.value.trim());
+        await setStatus(b.id, 'Service Done');
+        toast('Service done. Reception will complete the job card', 'success'); close(); onDone();
+      } catch (e) { toast(errMsg(e), 'error'); }
+    } }]);
+}
 
 // Technician's phone-friendly view of their own day (extras reporting arrives in Stage B)
 export async function mount(root, { arg } = {}) {
@@ -35,7 +51,7 @@ export async function mount(root, { arg } = {}) {
           ready ? h('button', { class: 'btn primary', onclick: async () => {
             if (await confirmDialog(b.location === 'HS' ? 'Start now? Confirm you have arrived at the customer.' : 'Start the service?', 'Start')) act(() => setStatus(b.id, 'In Progress'), 'Started');
           } }, 'Start') : null,
-          b.status === 'In Progress' ? h('button', { class: 'btn primary', onclick: () => act(() => setStatus(b.id, 'Service Done'), 'Service done — reception will complete the job card') }, 'Service done') : null));
+          b.status === 'In Progress' ? h('button', { class: 'btn primary', onclick: () => finishDialog(b, load) }, 'Service done') : null));
     }) : [h('p', { class: 'hint' }, 'Nothing booked for you on this day.')]));
   }
   const go = n => { S.date = addDays(S.date, n); load(); };
@@ -60,6 +76,7 @@ async function summary(root, id) {
   async function act(fn, msg) { try { await fn(); toast(msg, 'success'); await load(); } catch (e) { toast(errMsg(e), 'error'); } }
   function draw({ booking: b, lines, totals: t }, flag, notes) {
     const noteText = h('textarea', { rows: 3, maxlength: 1000, placeholder: 'e.g. Customer wants more time, or asked for another service…', 'aria-label': 'Note to reception' });
+    const pendingAmt = lines.filter(l => l.confirmed === false).reduce((a, l) => a + Number(l.price) * l.qty, 0);
     const pending = lines.some(l => l.confirmed === false), unpriced = lines.some(l => l.confirmed !== false && l.price_confirmed === false);
     const ready = (b.location === 'IS' && b.status === 'Arrived') || (b.location === 'HS' && b.status === 'Confirmed');
     const when = `${fmtDay(timeKeyDate(b.start_at), { weekday: 'short', day: 'numeric', month: 'short' })} · ${timeKey(new Date(b.start_at))}–${timeKey(new Date(b.end_at))}`;
@@ -76,15 +93,17 @@ async function summary(root, id) {
           return h('div', { class: `sum-line${l.mine ? ' mine' : ''}${waiting ? ' waiting' : ''}` },
             h('div', { class: 'sum-main' }, h('strong', {}, `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`),
               h('div', { class: 'muted small' }, `${l.technician}${l.mine ? ' (you)' : ''} · ${timeKey(new Date(l.start_at))}–${timeKey(new Date(l.end_at))}${l.kind === 'additional' ? ' · extra' : ''}`),
-              waiting ? h('div', { class: 'small flag' }, 'Waiting for reception to confirm') : null,
+              waiting ? h('div', { class: 'small flag' }, 'Waiting for reception to confirm. Not in the total yet') : null,
+              !waiting && l.kind === 'additional' && l.reported_by === 'technician' && b.status !== 'Completed' ? h('div', { class: 'small flag' }, 'Added by you. Reception will review it') : null,
               from ? h('div', { class: 'small flag' }, 'Starting price. Reception sets the final price') : null),
-            h('div', { class: 'sum-price' }, waiting ? '—' : `${from ? 'from ' : ''}${money(Number(l.price) * l.qty)}`));
+            h('div', { class: 'sum-price' }, `${from ? 'from ' : ''}${money(Number(l.price) * l.qty)}`));
         }))),
       h('section', { class: 'card sum-card' }, h('h3', {}, 'Cost'),
         h('div', { class: 'sum-row' }, h('span', {}, 'Subtotal'), h('span', {}, money(t.subtotal))),
         Number(t.discount) > 0 ? h('div', { class: 'sum-row' }, h('span', {}, 'Discount'), h('span', {}, `− ${money(t.discount)}`)) : null,
         h('div', { class: 'sum-row' }, h('span', {}, `VAT ${+(Number(b.vat_rate) * 100).toFixed(2)}%`), h('span', {}, money(t.vat))),
         h('div', { class: 'sum-row total' }, h('span', {}, 'Total'), h('span', {}, money(t.total))),
+        pendingAmt > 0 ? h('div', { class: 'sum-row pending' }, h('span', {}, 'Waiting for reception (with VAT)'), h('span', {}, `+ ${money(pendingAmt * (1 + Number(b.vat_rate)))}`)) : null,
         pending || unpriced ? h('p', { class: 'hint' }, 'The total can still change: some services are waiting for reception to confirm them or set the final price.') : null),
       h('section', { class: 'card sum-card' }, h('h3', {}, 'Note to reception'),
         notes.length ? h('div', { class: 'note-list' }, notes.map(n => h('div', { class: `note-item${n.resolved_at ? ' seen' : ''}` },
@@ -96,7 +115,7 @@ async function summary(root, id) {
         ready ? h('button', { class: 'btn primary', onclick: async () => { if (await confirmDialog(b.location === 'HS' ? 'Start now? Confirm you have arrived at the customer.' : 'Start the service?', 'Start')) act(() => setStatus(b.id, 'In Progress'), 'Started'); } }, 'Start') : null,
         b.status === 'In Progress' ? h('button', { class: 'btn', onclick: () => pickService({ loc: b.location, title: 'Report an extra service', filter: sv => state.techServices.get(me)?.has(sv.id),
           onPick: async sv => { try { await addLine(b.id, sv.id, 1, me); toast(`${sv.name} reported — reception will confirm it`, 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); } } }) }, '+ Extra service') : null,
-        b.status === 'In Progress' ? h('button', { class: 'btn primary', onclick: () => act(() => setStatus(b.id, 'Service Done'), 'Service done — reception will complete the job card') }, 'Service done') : null));
+        b.status === 'In Progress' ? h('button', { class: 'btn primary', onclick: () => finishDialog(b, load) }, 'Service done') : null));
   }
   root.replaceChildren(h('div', { class: 'row gap' }, back), box);
   await load();
