@@ -1,10 +1,10 @@
 import {
   state, fetchBookings, fetchJobCard, searchBookings, setStatus, techName, addLine, confirmLine, cancelLine, requestDiscount, decideDiscount,
   addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund,
-} from '../store.js?v=202612111831';
-import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids } from '../ui.js?v=202612111831';
-import { todayKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612111831';
-import { pickService } from '../picker.js?v=202612111831';
+} from '../store.js?v=202612111834';
+import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids } from '../ui.js?v=202612111834';
+import { todayKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612111834';
+import { pickService } from '../picker.js?v=202612111834';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {

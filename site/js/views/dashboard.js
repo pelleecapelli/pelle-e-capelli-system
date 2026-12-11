@@ -1,6 +1,6 @@
-import { state, fetchBookings, techName, fetchApprovals } from '../store.js?v=202612111831';
-import { h, toast, errMsg, statusBadge, money } from '../ui.js?v=202612111831';
-import { todayKey, dayRange, timeKey } from '../logic.js?v=202612111831';
+import { state, fetchBookings, techName, fetchApprovals } from '../store.js?v=202612111834';
+import { h, toast, errMsg, statusBadge, money } from '../ui.js?v=202612111834';
+import { todayKey, dayRange, timeKey } from '../logic.js?v=202612111834';
 
 // Landing page for every role. Stage A: today's operations. Money blocks, quotas and approvals arrive in Stage C.
 export async function mount(root) {

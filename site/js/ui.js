@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js?v=202612111831';
+import { CONFIG } from './config.js?v=202612111834';
 
 // Tiny DOM builder. Text is always inserted as text nodes (never innerHTML),
 // so customer names and notes can't inject markup.
@@ -39,7 +39,7 @@ export function errMsg(e) {
   if (!e) return 'Something went wrong';
   if (e.code === '23P01') return 'That technician was just booked for this time. Please pick another slot.';
   if (e.code === '42501') return 'You do not have permission to do that.';
-  return e.message || String(e);
+  return e.message || e.details || e.hint || 'Something went wrong. Please try again.';
 }
 
 export function toast(msg, type = 'info') {
