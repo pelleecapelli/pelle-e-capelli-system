@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js?v=202612111913';
+import { CONFIG } from './config.js?v=202612111930';
 
 // Tiny DOM builder. Text is always inserted as text nodes (never innerHTML),
 // so customer names and notes can't inject markup.
@@ -33,6 +33,12 @@ export function debounce(fn, ms = 300) {
 
 export function money(n, dp = 2) {
   return `${CONFIG.CURRENCY} ${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
+}
+
+// "from 49" for starting prices, "n/a" when not offered
+export function priceCell(row, key, dp = 0) {
+  const v = row[key];
+  return v == null ? 'n/a' : `${row.price_type === 'from' ? 'from ' : ''}${money(v, dp)}`;
 }
 
 export function errMsg(e) {
@@ -106,7 +112,7 @@ export function serviceOptions(services, loc = 'IS') {
     h('optgroup', { label: cat }, list.map(s => {
       const p = loc === 'HS' ? s.price_hs : s.price_is;
       const hs = s.price_hs == null ? 'HS n/a' : `HS ${money(s.price_hs, 0)}`;
-      return h('option', { value: s.id, disabled: p == null }, `${s.code} | ${s.name} | ${s.duration_mins} min | IS ${money(s.price_is, 0)} | ${hs}`);
+      return h('option', { value: s.id, disabled: p == null }, `${s.code} | ${s.name} | ${s.duration_mins} min | IS ${s.price_is == null ? 'n/a' : money(s.price_is, 0)} | ${hs}`);
     })));
 }
 

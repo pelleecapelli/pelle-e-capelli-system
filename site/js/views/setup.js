@@ -1,9 +1,9 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
   fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget,
-} from '../store.js?v=202612111913';
-import { h, toast, errMsg, openModal, money, setKids } from '../ui.js?v=202612111913';
-import { WEEKDAYS, todayKey } from '../logic.js?v=202612111913';
+} from '../store.js?v=202612111930';
+import { h, toast, errMsg, openModal, money, setKids, priceCell } from '../ui.js?v=202612111930';
+import { WEEKDAYS, todayKey } from '../logic.js?v=202612111930';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));
@@ -30,7 +30,7 @@ export async function mount(root) {
     const f = {
       code: h('input', { type: 'text', value: svc.code || '', placeholder: 'e.g. HR-010' }), name: h('input', { type: 'text', value: svc.name || '' }),
       cat: h('input', { type: 'text', value: svc.category || '', list: 'cats', placeholder: 'Hair, Nails, Skin…' }), dur: h('input', { type: 'number', min: 5, step: 5, value: svc.duration_mins ?? 30 }),
-      pis: h('input', { type: 'number', min: 0, step: '0.5', value: svc.price_is ?? '' }), phs: h('input', { type: 'number', min: 0, step: '0.5', value: svc.price_hs ?? '', placeholder: 'blank = not at home' }),
+      pis: h('input', { type: 'number', min: 0, step: '0.5', value: svc.price_is ?? '', placeholder: 'blank = not offered in the salon' }), phs: h('input', { type: 'number', min: 0, step: '0.5', value: svc.price_hs ?? '', placeholder: 'blank = not at home' }),
       type: h('select', {}, h('option', { value: 'fixed', selected: svc.price_type !== 'from' }, 'Fixed price'), h('option', { value: 'from', selected: svc.price_type === 'from' }, 'From (starting price — final price set on the job card)')),
       active: h('input', { type: 'checkbox', checked: svc.active !== false }),
     };
@@ -39,10 +39,10 @@ export async function mount(root) {
     modal(svc.id ? `Edit ${svc.name}` : 'New service', h('div', {}, h('datalist', { id: 'cats' }, [...new Set(state.services.map(s => s.category))].map(c => h('option', { value: c }))),
       h('div', { class: 'grid2' }, field('Code', f.code), field('Name', f.name), field('Category', f.cat), field('Duration (minutes)', f.dur), field('Salon (IS) price', f.pis), field('Home (HS) price', f.phs)),
       field('Price type', f.type), field('Technicians who can do it', staffBox), h('label', { class: 'check' }, f.active, ' Active (shown when booking)')), async () => {
-      if (!f.code.value.trim() || !f.name.value.trim() || f.pis.value === '') { toast('Code, name and the salon price are required', 'error'); return false; }
+      if (!f.code.value.trim() || !f.name.value.trim() || (f.pis.value === '' && f.phs.value === '')) { toast('Code, name and at least one price (salon or home) are required', 'error'); return false; }
       return guard(async () => {
         const row = { code: f.code.value.trim().toUpperCase(), name: f.name.value.trim(), category: f.cat.value.trim() || 'General', duration_mins: Math.max(5, num(f.dur, 30)),
-          price_is: num(f.pis), price_hs: f.phs.value === '' ? null : num(f.phs), price_type: f.type.value, active: f.active.checked };
+          price_is: f.pis.value === '' ? null : num(f.pis), price_hs: f.phs.value === '' ? null : num(f.phs), price_type: f.type.value, active: f.active.checked };
         if (svc.id) row.id = svc.id;
         const saved = await saveService(row);
         await setTechServices(saved.id, [...staff]);
@@ -51,7 +51,7 @@ export async function mount(root) {
   }
   function servicesTab() {
     const rows = state.services.map(s => h('tr', { class: s.active ? '' : 'muted' }, h('td', {}, s.code), h('td', {}, s.name, s.active ? null : h('span', { class: 'pill' }, 'inactive')), h('td', {}, s.category), h('td', { class: 'num' }, s.duration_mins),
-      h('td', { class: 'num' }, `${s.price_type === 'from' ? 'from ' : ''}${money(s.price_is, 0)}`), h('td', { class: 'num' }, s.price_hs == null ? 'n/a' : `${s.price_type === 'from' ? 'from ' : ''}${money(s.price_hs, 0)}`),
+      h('td', { class: 'num' }, priceCell(s, 'price_is')), h('td', { class: 'num' }, priceCell(s, 'price_hs')),
       h('td', {}, state.technicians.filter(t => state.techServices.get(t.id)?.has(s.id)).map(t => t.name).join(', ') || h('span', { class: 'error' }, 'nobody')), h('td', {}, canEdit ? h('button', { class: 'btn small', type: 'button', onclick: () => serviceDialog(s) }, 'Edit') : null)));
     return h('section', { class: 'card' }, h('div', { class: 'row gap spread' }, h('h3', {}, `Services (${state.services.length})`), addBtn('+ New service', () => serviceDialog())),
       h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' }, h('thead', {}, h('tr', {}, ['Code', 'Service', 'Category', 'Min', 'IS price', 'HS price', 'Done by', ''].map((t, i) => h('th', { class: i === 3 || i === 4 || i === 5 ? 'num' : '' }, t)))), h('tbody', {}, rows))));
@@ -60,25 +60,25 @@ export async function mount(root) {
   // ---------------- combos ----------------
   function comboDialog(c = {}) {
     const f = { code: h('input', { type: 'text', value: c.code || '', placeholder: 'e.g. CMB-001' }), name: h('input', { type: 'text', value: c.name || '' }),
-      pis: h('input', { type: 'number', min: 0, step: '0.5', value: c.price_is ?? '' }), phs: h('input', { type: 'number', min: 0, step: '0.5', value: c.price_hs ?? '', placeholder: 'blank = not at home' }), active: h('input', { type: 'checkbox', checked: c.active !== false }) };
+      pis: h('input', { type: 'number', min: 0, step: '0.5', value: c.price_is ?? '', placeholder: 'blank = not offered in the salon' }), phs: h('input', { type: 'number', min: 0, step: '0.5', value: c.price_hs ?? '', placeholder: 'blank = not at home' }), active: h('input', { type: 'checkbox', checked: c.active !== false }) };
     const items = c.id ? state.comboItems.filter(i => i.combo_id === c.id).sort((a, b) => a.position - b.position).map(i => i.service_id) : [];
     const list = h('div', { class: 'stack' });
-    const drawItems = () => setKids(list, items.map((sid, i) => h('div', { class: 'row gap' }, h('div', { style: 'flex:1' }, h('select', { onchange: e => { items[i] = e.target.value; } }, state.services.filter(s => s.active || s.id === sid).map(s => h('option', { value: s.id, selected: s.id === sid }, `${s.code} · ${s.name} (${money(s.price_is, 0)})`)))),
+    const drawItems = () => setKids(list, items.map((sid, i) => h('div', { class: 'row gap' }, h('div', { style: 'flex:1' }, h('select', { onchange: e => { items[i] = e.target.value; } }, state.services.filter(s => s.active || s.id === sid).map(s => h('option', { value: s.id, selected: s.id === sid }, `${s.code} · ${s.name}`)))),
       h('button', { class: 'btn small danger-ghost', type: 'button', onclick: () => { items.splice(i, 1); drawItems(); } }, 'Remove'))),
       h('button', { class: 'btn small', type: 'button', onclick: () => { items.push(state.services.find(s => s.active)?.id); drawItems(); } }, '+ Add a service to the combo'));
     drawItems();
     modal(c.id ? `Edit ${c.name}` : 'New combo', h('div', {}, h('div', { class: 'grid2' }, field('Code', f.code), field('Name', f.name), field('Salon (IS) price', f.pis), field('Home (HS) price', f.phs)),
       h('p', { class: 'hint' }, 'The combo price is split between the services in proportion to their normal prices, so each technician’s share is clear.'), field('Services in the combo', list), h('label', { class: 'check' }, f.active, ' Active')), async () => {
-      if (!f.code.value.trim() || !f.name.value.trim() || f.pis.value === '' || items.length < 2) { toast('Code, name, the salon price and at least two services are required', 'error'); return false; }
+      if (!f.code.value.trim() || !f.name.value.trim() || (f.pis.value === '' && f.phs.value === '') || items.length < 2) { toast('Code, name, a price and at least two services are required', 'error'); return false; }
       return guard(async () => {
-        const row = { code: f.code.value.trim().toUpperCase(), name: f.name.value.trim(), price_is: num(f.pis), price_hs: f.phs.value === '' ? null : num(f.phs), active: f.active.checked }; if (c.id) row.id = c.id;
+        const row = { code: f.code.value.trim().toUpperCase(), name: f.name.value.trim(), price_is: f.pis.value === '' ? null : num(f.pis), price_hs: f.phs.value === '' ? null : num(f.phs), active: f.active.checked }; if (c.id) row.id = c.id;
         await saveCombo(row, items);
       }, 'Combo saved');
     });
   }
   function combosTab() {
     const rows = state.combos.map(c => h('tr', { class: c.active ? '' : 'muted' }, h('td', {}, c.code), h('td', {}, c.name), h('td', {}, state.comboItems.filter(i => i.combo_id === c.id).sort((a, b) => a.position - b.position).map(i => state.services.find(s => s.id === i.service_id)?.name).join(' + ')),
-      h('td', { class: 'num' }, money(c.price_is, 0)), h('td', { class: 'num' }, c.price_hs == null ? 'n/a' : money(c.price_hs, 0)), h('td', {}, canEdit ? h('button', { class: 'btn small', type: 'button', onclick: () => comboDialog(c) }, 'Edit') : null)));
+      h('td', { class: 'num' }, priceCell(c, 'price_is')), h('td', { class: 'num' }, priceCell(c, 'price_hs')), h('td', {}, canEdit ? h('button', { class: 'btn small', type: 'button', onclick: () => comboDialog(c) }, 'Edit') : null)));
     return h('section', { class: 'card' }, h('div', { class: 'row gap spread' }, h('h3', {}, 'Combos'), addBtn('+ New combo', () => comboDialog())),
       h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' }, h('thead', {}, h('tr', {}, ['Code', 'Combo', 'Services', 'IS price', 'HS price', ''].map((t, i) => h('th', { class: i === 3 || i === 4 ? 'num' : '' }, t)))), h('tbody', {}, rows.length ? rows : [h('tr', {}, h('td', { colspan: 6, class: 'muted' }, 'No combos yet'))]))));
   }

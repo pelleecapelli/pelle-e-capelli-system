@@ -124,7 +124,7 @@ begin
   select * into s from services where id = p_service and active;
   if not found then raise exception 'Service not available'; end if;
   v_price := case when b.location = 'HS' then s.price_hs else s.price_is end;
-  if v_price is null then raise exception '% is not offered as a home service', s.name; end if;
+  if v_price is null then raise exception '% is not offered for this type of booking (salon or home)', s.name; end if;
   if not exists (select 1 from technician_services ts where ts.technician_id = v_tech and ts.service_id = s.id) then
     raise exception 'That technician is not set up for %', s.name;
   end if;

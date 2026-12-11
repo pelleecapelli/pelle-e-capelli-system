@@ -1,6 +1,6 @@
-import { state } from './store.js?v=202612111913';
-import { h, openModal, money, setKids } from './ui.js?v=202612111913';
-import { rankServices, priceFor } from './logic.js?v=202612111913';
+import { state } from './store.js?v=202612111930';
+import { h, openModal, money, setKids, priceCell } from './ui.js?v=202612111930';
+import { rankServices, priceFor } from './logic.js?v=202612111930';
 
 // Type-ahead service chooser in a pop-up (top 5 matches). onPick(service) is called when a row is clicked.
 export function pickService({ loc = 'IS', title = 'Add a service', onPick, filter = () => true }) {
@@ -14,9 +14,9 @@ export function pickService({ loc = 'IS', title = 'Add a service', onPick, filte
         h('thead', {}, h('tr', {}, ['Code', 'Service', 'Min', 'IS price', 'HS price'].map((t, i) => h('th', { class: i > 1 ? 'num' : '' }, t)))),
         h('tbody', {}, shown.map(s => {
           const na = priceFor(s, loc) == null;
-          return h('tr', { class: `pick${na ? ' na' : ''}`, title: na ? 'Not offered as a home service' : '', onclick: () => { if (!na) { close(); onPick(s); } } },
+          return h('tr', { class: `pick${na ? ' na' : ''}`, title: na ? `Not offered ${loc === 'HS' ? 'as a home service' : 'in the salon'}` : '', onclick: () => { if (!na) { close(); onPick(s); } } },
             h('td', { class: 'code' }, s.code), h('td', {}, s.name, h('div', { class: 'muted small' }, s.category)), h('td', { class: 'num' }, s.duration_mins),
-            h('td', { class: 'num' }, (s.price_type === 'from' ? 'from ' : '') + money(s.price_is, 0)), h('td', { class: 'num' }, s.price_hs == null ? 'n/a' : (s.price_type === 'from' ? 'from ' : '') + money(s.price_hs, 0)));
+            h('td', { class: 'num' }, priceCell(s, 'price_is')), h('td', { class: 'num' }, priceCell(s, 'price_hs')));
         }))),
       total > 5 ? h('p', { class: 'hint' }, `${total - 5} more — keep typing to narrow it down.`) : null) : h('p', { class: 'hint' }, 'Nothing matches.'));
   };

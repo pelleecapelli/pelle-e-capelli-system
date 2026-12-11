@@ -50,7 +50,7 @@ create table if not exists public.services (
   name          text not null unique,
   category      text not null default 'General',
   duration_mins int  not null check (duration_mins > 0),
-  price_is      numeric(10,2) not null check (price_is >= 0),
+  price_is      numeric(10,2) check (price_is >= 0),
   price_hs      numeric(10,2) check (price_hs >= 0),
   active        boolean not null default true
 );
@@ -60,7 +60,7 @@ create table if not exists public.combos (
   id       uuid primary key default gen_random_uuid(),
   code     text not null unique,
   name     text not null unique,
-  price_is numeric(10,2) not null check (price_is >= 0),
+  price_is numeric(10,2) check (price_is >= 0),
   price_hs numeric(10,2) check (price_hs >= 0),
   active   boolean not null default true
 );
@@ -342,7 +342,7 @@ begin
       select * into v_svc from services where id = (it->>'service_id')::uuid and active;
       if not found then raise exception 'Service not available'; end if;
       v_price := case when v_hs then v_svc.price_hs else v_svc.price_is end;
-      if v_price is null then raise exception '% is not offered as a home service', v_svc.name; end if;
+      if v_price is null then raise exception '% is not offered for this type of booking (salon or home)', v_svc.name; end if;
       v_qty := greatest(coalesce((it->>'qty')::int, 1), 1);
       v_tech := (it->>'technician_id')::uuid;
       v_dur := v_svc.duration_mins * v_qty;
@@ -357,13 +357,13 @@ begin
       select * into v_cmb from combos where id = (it->>'combo_id')::uuid and active;
       if not found then raise exception 'Combo not available'; end if;
       v_cp := case when v_hs then v_cmb.price_hs else v_cmb.price_is end;
-      if v_cp is null then raise exception '% is not offered as a home service', v_cmb.name; end if;
+      if v_cp is null then raise exception '% is not offered for this type of booking (salon or home)', v_cmb.name; end if;
       v_timing := coalesce(it->>'timing', 'same');
       select count(*), sum(case when v_hs then s.price_hs else s.price_is end)
         into v_n, v_sum
         from combo_items ci join services s on s.id = ci.service_id where ci.combo_id = v_cmb.id;
       if v_n = 0 then raise exception 'Combo has no services'; end if;
-      if v_sum is null then raise exception '% has a service that is not offered at home', v_cmb.name; end if;
+      if v_sum is null then raise exception '% has a service that is not offered for this type of booking', v_cmb.name; end if;
       v_i := 0; v_left := v_cp; v_gend := v_cursor; v_s := v_cursor;
       for r in select s.*, ci.position from combo_items ci join services s on s.id = ci.service_id
                 where ci.combo_id = v_cmb.id order by ci.position, s.name loop
