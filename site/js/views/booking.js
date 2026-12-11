@@ -1,11 +1,11 @@
 import {
-  state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612111808';
-import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal } from '../ui.js?v=202612111808';
+  state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchBookings, fetchDayBlocks, comboParts, worksOn, techName, salonName,
+} from '../store.js?v=202612111811';
+import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal } from '../ui.js?v=202612111811';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
-  expandCart, assignTechnicians, suggestTimes, priceFor,
-} from '../logic.js?v=202612111808';
+  expandCart, assignTechnicians, suggestTimes, priceFor, layoutLanes, dayRange,
+} from '../logic.js?v=202612111811';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
@@ -103,26 +103,39 @@ export async function mount(root, { arg } = {}) {
     openModal('Date & time', h('div', { class: 'stack' }, field('Date', dateInput), suggestBox, h('div', { class: 'field' }, h('span', {}, 'Start time'), slotGrid), slotMsg, preview),
       [{ label: 'Done', class: 'primary', onClick: async close => close() }], { onClose: updateWhen });
   }
-  // day preview: technician columns, existing busy time greyed, this booking highlighted
+  // day preview in the same look as the Calendar page: existing bookings plus this one in green
   function drawPreview() {
-    const PPM = 0.9, open = minutesOf(state.settings.open_time), close = minutesOf(state.settings.close_time);
+    const PPM = 1.1, open = minutesOf(state.settings.open_time), close = minutesOf(state.settings.close_time);
     const dayStart = toDate(S.date, minutesToTime(open)).getTime();
     const y = ms => Math.max(0, Math.min((close - open) * PPM, ((ms - dayStart) / 60000) * PPM));
+    const height = (close - open) * PPM;
     const techs = state.technicians.filter(t => t.active);
     const mine = new Map();
     for (const l of S.plan || []) { const a = mine.get(l.techId) || []; a.push(l); mine.set(l.techId, a); }
-    const cols = techs.map(t => {
+    const gutter = h('div', { class: 'cal-gutter', style: `height:${height}px` },
+      ...Array.from({ length: Math.floor((close - open) / 60) + 1 }, (_, i) => {
+        const m = open + i * 60;
+        return m <= close ? h('div', { class: 'cal-hour', style: `top:${(m - open) * PPM}px` }, minutesToTime(m)) : null;
+      }));
+    const bodyCols = techs.map(t => {
       const on = worksOn(t.id, S.date);
-      const busy = S.blocks.filter(b => b.technician_id === t.id).map(b => h('div', { class: 'dp-busy', title: 'Busy', style: `top:${y(b.s)}px;height:${Math.max(y(b.e) - y(b.s), 2)}px` }));
-      const ours = (mine.get(t.id) || []).map(l => h('div', { class: 'dp-new', style: `top:${y(l.start)}px;height:${Math.max(y(l.end) - y(l.start), 14)}px` }, `${timeKey(new Date(l.start))} ${l.name}`));
-      return h('div', { class: `dp-col${on ? '' : ' off'}` }, h('div', { class: 'dp-head' }, t.name, on ? '' : h('small', {}, 'off')),
-        h('div', { class: 'dp-body', style: `height:${(close - open) * PPM}px` }, ...busy, ...ours));
+      const items = layoutLanes((S.dayBookings || []).filter(b => (b.booking_lines || []).some(l => l.technician_id === t.id && l.status === 'active')).map(b => {
+        const ls = b.booking_lines.filter(l => l.technician_id === t.id && l.status === 'active');
+        return { b, ls, start: Math.min(...ls.map(l => +new Date(l.start_at))), end: Math.max(...ls.map(l => +new Date(l.end_at))) };
+      }));
+      const existing = items.map(it => h('div', { class: `cal-block st-${it.b.status.toLowerCase().replace(/\s+/g, '-')}`,
+        style: `top:${y(it.start)}px;height:${Math.max(y(it.end) - y(it.start) - 2, 20)}px;left:calc(${it.lane * 100 / it.lanes}% + 2px);width:calc(${100 / it.lanes}% - 4px);cursor:default` },
+        h('strong', {}, `${timeKey(new Date(it.start))}–${timeKey(new Date(it.end))}`), h('span', {}, it.b.customer_name), h('small', {}, it.ls.map(l => l.name).join(', '))));
+      const ours = (mine.get(t.id) || []).map(l => h('div', { class: 'cal-block new', style: `top:${y(l.start)}px;height:${Math.max(y(l.end) - y(l.start) - 2, 20)}px;left:2px;right:2px;cursor:default` },
+        h('strong', {}, `${timeKey(new Date(l.start))}–${timeKey(new Date(l.end))}`), h('span', {}, 'This booking'), h('small', {}, l.name)));
+      return h('div', { class: `cal-col${on ? '' : ' off'}`, style: `height:${height}px;background-size:100% ${30 * PPM}px;cursor:default` }, ...existing, ...ours);
     });
-    const hours = [];
-    for (let m = Math.ceil(open / 60) * 60; m < close; m += 60) hours.push(h('div', { class: 'dp-hr', style: `top:${(m - open) * PPM}px` }, minutesToTime(m)));
+    const style = `--cols:${techs.length}`;
     setKids(preview, h('h4', {}, `Schedule · ${fmtDayLong(S.date)}`),
-      h('div', { class: 'dp-wrap' }, h('div', { class: 'dp-gut' }, h('div', { class: 'dp-head' }, ''), h('div', { class: 'dp-body', style: `height:${(close - open) * PPM}px` }, ...hours)), ...cols),
-      h('p', { class: 'hint' }, h('span', { class: 'dp-key busy' }), ' Already booked   ', h('span', { class: 'dp-key new' }), ' This booking'));
+      h('div', { class: 'cal-wrap mini' },
+        h('div', { class: 'cal-head', style }, h('div', { class: 'cal-corner' }),
+          ...techs.map(t => { const on = worksOn(t.id, S.date); return h('div', { class: `cal-colhead${on ? '' : ' off'}` }, h('strong', {}, t.name), on ? null : h('small', {}, 'Off today')); })),
+        h('div', { class: 'cal-body', style }, gutter, ...bodyCols)));
   }
 
   // ---- 4 services ----
@@ -239,7 +252,11 @@ export async function mount(root, { arg } = {}) {
   async function replan() {
     const my = ++seq;
     syncLoc();
-    try { S.blocks = await fetchDayBlocks(S.date, S.editing?.id); } catch (e) { toast(errMsg(e), 'error'); }
+    try {
+      S.blocks = await fetchDayBlocks(S.date, S.editing?.id);
+      const [df, dt] = dayRange(S.date);
+      S.dayBookings = (await fetchBookings({ from: df, to: dt })).filter(b => b.id !== S.editing?.id && !['Cancelled', 'No Show'].includes(b.status));
+    } catch (e) { toast(errMsg(e), 'error'); }
     if (my !== seq) return;
     const wd = state.settings.closed_weekdays || [];
     S.plan = null; S.alts = []; S.reason = '';

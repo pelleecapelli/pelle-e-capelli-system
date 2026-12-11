@@ -1,8 +1,8 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference,
-} from '../store.js?v=202612111808';
-import { h, toast, errMsg, openModal } from '../ui.js?v=202612111808';
-import { WEEKDAYS } from '../logic.js?v=202612111808';
+} from '../store.js?v=202612111811';
+import { h, toast, errMsg, openModal } from '../ui.js?v=202612111811';
+import { WEEKDAYS } from '../logic.js?v=202612111811';
 
 // Manager-only: salon hours, service menu and prices, technicians and their skills
 export async function mount(root) {
