@@ -372,3 +372,10 @@ fieldset .check { width: auto; display: flex; }
 .tbl.clickable tbody tr:hover td { background: #fafbff; }
 @media (max-width: 640px) { .tbl th, .tbl td, .svc-tbl th, .svc-tbl td { padding: .55rem .6rem; } .kpis { grid-template-columns: 1fr 1fr; } }
 .kpis { margin-bottom: .9rem; } .tbl td.nowrap { white-space: nowrap; } .row.gap.wrap { margin-bottom: .6rem; }
+
+/* ---- service picker inside the technician dialog ---- */
+.skill-list { max-height: 280px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; padding: .4rem .6rem; background: #fff; }
+.skill-cat-h { display: flex; justify-content: space-between; align-items: center; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: .5rem 0 .3rem; position: sticky; top: -.4rem; background: #fff; }
+.skill-list .check { margin-bottom: .3rem; } .skill-list .check span { line-height: 1.3; }
+.linkbtn { background: none; border: 0; padding: .2rem .1rem; font: inherit; font-size: .8rem; font-weight: 600; color: var(--accent, #e94560); cursor: pointer; min-height: 32px; } .linkbtn:hover { text-decoration: underline; }
+@media (max-width: 640px) { .skill-list { max-height: 240px; } }

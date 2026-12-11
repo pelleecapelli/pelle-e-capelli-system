@@ -1,9 +1,9 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
   fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget,
-} from '../store.js?v=202612111958';
-import { h, toast, errMsg, openModal, money, setKids, priceCell } from '../ui.js?v=202612111958';
-import { WEEKDAYS, todayKey } from '../logic.js?v=202612111958';
+} from '../store.js?v=202612112001';
+import { h, toast, errMsg, openModal, money, setKids, priceCell } from '../ui.js?v=202612112001';
+import { WEEKDAYS, todayKey } from '../logic.js?v=202612112001';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));
@@ -84,6 +84,31 @@ export async function mount(root) {
   }
 
   // ---------------- technicians ----------------
+  // Search + tick list for the services a technician can do (ticks are kept while searching)
+  function skillPicker(list, picked) {
+    const q = h('input', { type: 'search', placeholder: 'Search services…', 'aria-label': 'Search services' });
+    const count = h('span', { class: 'muted small' });
+    const box = h('div', { class: 'skill-list' });
+    const norm = x => x.toLowerCase();
+    const visible = () => list.filter(s => !q.value.trim() || norm(`${s.name} ${s.code} ${s.category}`).includes(norm(q.value.trim())));
+    function draw() {
+      const vis = visible(), cats = new Map();
+      vis.forEach(sv => { if (!cats.has(sv.category)) cats.set(sv.category, []); cats.get(sv.category).push(sv); });
+      count.textContent = `${picked.size} of ${list.length} selected`;
+      setKids(box, vis.length ? [...cats].map(([cat, items]) => h('div', { class: 'skill-cat' },
+        h('div', { class: 'skill-cat-h' }, cat, h('button', { type: 'button', class: 'linkbtn', onclick: () => { const all = items.every(i => picked.has(i.id)); items.forEach(i => (all ? picked.delete(i.id) : picked.add(i.id))); draw(); } }, items.every(i => picked.has(i.id)) ? 'Clear' : 'Select all')),
+        items.map(sv => { const c = h('input', { type: 'checkbox', checked: picked.has(sv.id), onchange: () => { if (c.checked) picked.add(sv.id); else picked.delete(sv.id); count.textContent = `${picked.size} of ${list.length} selected`; } }); return h('label', { class: 'check' }, c, h('span', {}, sv.name, h('span', { class: 'muted small' }, ` ${sv.code}`))); })))
+        : [h('p', { class: 'hint' }, 'No services match.')]);
+    }
+    q.addEventListener('input', draw);
+    draw();
+    return h('div', { class: 'stack' }, q,
+      h('div', { class: 'row gap spread' }, count, h('span', {},
+        h('button', { type: 'button', class: 'linkbtn', onclick: () => { visible().forEach(i => picked.add(i.id)); draw(); } }, 'Select all shown'), ' · ',
+        h('button', { type: 'button', class: 'linkbtn', onclick: () => { visible().forEach(i => picked.delete(i.id)); draw(); } }, 'Clear shown'))),
+      box);
+  }
+
   function techDialog(t = {}) {
     const r = t.id ? rule(t.id) : null;
     const f = { name: h('input', { type: 'text', value: t.name || '' }), spec: h('input', { type: 'text', value: t.specialization || '', placeholder: 'e.g. Nails, hair colour' }),
@@ -92,7 +117,7 @@ export async function mount(root) {
       from: h('input', { type: 'date', value: todayKey() }) };
     const days = new Set(t.working_days || [0, 1, 2, 3, 4, 5, 6]);
     const skills = new Set(t.id ? [...(state.techServices.get(t.id) || [])] : []);
-    const skillBox = h('div', { class: 'daychecks' }, state.services.filter(s => s.active).map(s => { const b = h('input', { type: 'checkbox', checked: skills.has(s.id), onchange: () => (b.checked ? skills.add(s.id) : skills.delete(s.id)) }); return h('label', { class: 'check' }, b, s.name); }));
+    const skillBox = skillPicker(state.services.filter(s => s.active), skills);
     modal(t.id ? `Edit ${t.name}` : 'New technician', h('div', {}, h('div', { class: 'grid2' }, field('Name', f.name), field('Speciality', f.spec)), field('Works on', dayChecks(days, (i, on) => (on ? days.add(i) : days.delete(i)))),
       h('div', {}, h('label', { class: 'check' }, f.home, ' Can do home service'), h('label', { class: 'check' }, f.active, ' Active')),
       h('h4', {}, 'Commission'), h('p', { class: 'hint' }, 'Once the daily quota is reached, the rate applies to the whole day’s total (before VAT). Changes apply from the date below and never rewrite earlier days.'),
