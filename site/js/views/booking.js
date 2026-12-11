@@ -1,11 +1,11 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchBookings, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612111834';
-import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal } from '../ui.js?v=202612111834';
+} from '../store.js?v=202612111840';
+import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal } from '../ui.js?v=202612111840';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor, layoutLanes, dayRange,
-} from '../logic.js?v=202612111834';
+} from '../logic.js?v=202612111840';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
@@ -152,7 +152,7 @@ export async function mount(root, { arg } = {}) {
   }
   document.addEventListener('click', e => { if (!root.isConnected) return; if (!picker.contains(e.target)) pickPanel.hidden = true; });
   const cartBox = h('div', { class: 'svc-lines' });
-  const hsCell = r => (r.price_hs == null ? 'n/a' : money(r.price_hs, 0));
+  const hsCell = r => (r.price_hs == null ? 'n/a' : (r.price_type === 'from' ? 'from ' : '') + money(r.price_hs, 0));
   const PICK_MAX = 5;
   function drawPicker() {
     const q = pickSearch.value.trim().toLowerCase();
@@ -177,7 +177,7 @@ export async function mount(root, { arg } = {}) {
       const r = it.r, na = priceFor(r, S.loc) == null;
       return h('tr', { class: `pick${na ? ' na' : ''}`, title: na ? 'Not offered as a home service' : '', onclick: () => { if (!na) addItem(it.kind + ':' + r.id); } },
         h('td', { class: 'code' }, r.code), h('td', {}, r.name, h('div', { class: 'muted small' }, it.cat)),
-        h('td', { class: 'num' }, it.dur ? `${it.dur}` : '—'), h('td', { class: 'num' }, money(r.price_is, 0)), h('td', { class: 'num' }, hsCell(r)));
+        h('td', { class: 'num' }, it.dur ? `${it.dur}` : '—'), h('td', { class: 'num' }, (r.price_type === 'from' ? 'from ' : '') + money(r.price_is, 0)), h('td', { class: 'num' }, hsCell(r)));
     };
     setKids(pickBody, shown.length ? h('div', {},
       h('table', { class: 'tbl pick-tbl' },
@@ -223,7 +223,7 @@ export async function mount(root, { arg } = {}) {
           h('td', { class: 'nowrap' }, when(l)),
           h('td', {}, h('input', { type: 'number', min: 1, max: 9, value: it.qty, class: 'qty', 'aria-label': 'Quantity', onchange: e => { it.qty = Math.max(1, +e.target.value || 1); replan(); } })),
           h('td', {}, techSelect(it.service.id, it.techId, v => { it.techId = v; }, !it.techId && l?.techId)),
-          h('td', { class: 'num' }, money(priceFor(it.service, S.loc) * it.qty)),
+          h('td', { class: 'num' }, (it.service.price_type === 'from' ? 'from ' : '') + money(priceFor(it.service, S.loc) * it.qty)),
           h('td', {}, remove)));
         return;
       }

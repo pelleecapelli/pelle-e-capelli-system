@@ -1,6 +1,6 @@
-import { CONFIG } from './config.js?v=202612111834';
-const BUILD = '202612111834'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce } from './ui.js?v=202612111834';
+import { CONFIG } from './config.js?v=202612111840';
+const BUILD = '202612111840'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce } from './ui.js?v=202612111840';
 
 const ROUTES = {
   dashboard: { label: 'Dashboard',   roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },

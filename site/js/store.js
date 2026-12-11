@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612111834';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612111834';
+import { CONFIG } from './config.js?v=202612111840';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612111840';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -164,6 +164,7 @@ export async function fetchJobCard(id) { return ok(await sb.from('bookings').sel
 const rpc = async (name, args) => ok(await sb.rpc(name, args));
 export const addLine = (bookingId, serviceId, qty = 1, techId = null) => rpc('add_line', { p_booking: bookingId, p_service: serviceId, p_qty: qty, p_tech: techId });
 export const confirmLine = (id, accept = true) => rpc('confirm_line', { p_line: id, p_accept: accept });
+export const setLinePrice = (id, price, reason) => rpc('set_line_price', { p_line: id, p_price: price, p_reason: reason || null });
 export const cancelLine = (id, reason, whole = false) => rpc('cancel_line', { p_line: id, p_reason: reason, p_whole: whole });
 export const requestDiscount = (id, pct, reason, note = null) => rpc('request_discount', { p_booking: id, p_pct: pct, p_reason: reason, p_note: note });
 export const decideDiscount = (id, approve, note = null) => rpc('decide_discount', { p_booking: id, p_approve: approve, p_note: note });

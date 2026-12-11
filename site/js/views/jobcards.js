@@ -1,10 +1,10 @@
 import {
-  state, fetchBookings, fetchJobCard, searchBookings, setStatus, techName, addLine, confirmLine, cancelLine, requestDiscount, decideDiscount,
+  state, fetchBookings, fetchJobCard, searchBookings, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund,
-} from '../store.js?v=202612111834';
-import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids } from '../ui.js?v=202612111834';
-import { todayKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612111834';
-import { pickService } from '../picker.js?v=202612111834';
+} from '../store.js?v=202612111840';
+import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids } from '../ui.js?v=202612111840';
+import { todayKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612111840';
+import { pickService } from '../picker.js?v=202612111840';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -51,6 +51,21 @@ async function detail(root, id) {
   }
   async function act(fn, msg) { try { await fn(); if (msg) toast(msg, 'success'); await load(); } catch (e) { toast(errMsg(e), 'error'); } }
   const asPrompt = (title, body, label, fn, cls = 'primary') => openModal(title, body, [{ label, class: cls, onClick: async close => { await fn(); close(); } }]);
+
+  function priceDialog(l) {
+    const qty = l.qty > 1 ? ` (per unit, ×${l.qty})` : '';
+    const price = h('input', { type: 'number', min: l.list_price, step: '0.01', value: l.price });
+    const reason = h('select', {}, h('option', { value: '' }, 'Reason for the change…'), ...(state.settings.price_reasons || []).map(r => h('option', { value: r, selected: r === l.price_reason }, r)));
+    asPrompt(`Final price — ${l.name}`, h('div', { class: 'stack' },
+      h('p', { class: 'muted' }, `Starting price ${money(l.list_price)}${qty}. The final price cannot be lower. Leave it as it is if the customer pays the starting price.`),
+      h('label', {}, 'Final price (AED)', price), h('label', {}, 'Reason', reason)),
+      'Save price', async () => {
+        const v = Number(price.value);
+        if (!(v >= Number(l.list_price))) throw new Error(`The final price cannot be below ${money(l.list_price)}`);
+        await setLinePrice(l.id, v, reason.value);
+        toast('Price saved', 'success'); load();
+      });
+  }
 
   function cancelBookingDialog(b, status) {
     const reason = h('input', { type: 'text', placeholder: status === 'Cancelled' ? 'Reason (required)' : 'Optional note' });
@@ -134,6 +149,7 @@ async function detail(root, id) {
     const open = ['Arrived', 'In Progress', 'Service Done'].includes(b.status);
     const completed = b.status === 'Completed';
     const unconfirmed = lines.filter(l => !l.confirmed && l.status === 'active');
+    const unpriced = lines.filter(l => l.status === 'active' && l.confirmed && !l.price_confirmed);
     const techs = [...new Set(lines.filter(l => l.status === 'active' && l.confirmed).map(l => l.technician_id))];
     const canCancelLine = front && (['Confirmed', 'Arrived'].includes(b.status) || (isManager && ['In Progress', 'Service Done'].includes(b.status)));
     const btn = (label, cls, fn, extra = {}) => h('button', { class: `btn ${cls}`, onclick: fn, ...extra }, label);
@@ -157,14 +173,17 @@ async function detail(root, id) {
     const rows = lines.map(l => {
       const cancelled = l.status === 'cancelled';
       const acts = [];
+      if (!cancelled && l.confirmed && l.price_type === 'from' && !l.combo_id && front && open) acts.push(btn(l.price_confirmed ? 'Edit price' : 'Set price', l.price_confirmed ? 'small' : 'small primary', () => priceDialog(l)));
       if (!cancelled && !l.confirmed && front && open) acts.push(btn('Confirm', 'small primary', () => act(() => confirmLine(l.id, true), 'Extra confirmed')), btn('Reject', 'small danger-ghost', () => act(() => confirmLine(l.id, false), 'Extra rejected')));
-      else if (!cancelled && canCancelLine) acts.push(btn('Cancel', 'small danger-ghost', () => cancelLineDialog(l, b)));
+      if (!cancelled && l.confirmed && canCancelLine) acts.push(btn('Cancel', 'small danger-ghost', () => cancelLineDialog(l, b)));
       return h('tr', { class: cancelled ? 'line-cancelled' : '' },
         h('td', {}, `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`, h('div', { class: 'muted small' }, `${l.code}${l.combo_code ? ` · combo ${l.combo_code}` : ''}${l.kind === 'additional' ? ' · extra' : ''}`),
           cancelled ? h('div', { class: 'small error' }, `Cancelled: ${l.cancel_reason}`) : null,
           !l.confirmed && !cancelled ? h('div', { class: 'small flag' }, 'Reported by technician — needs confirming') : null),
         h('td', {}, techName(l.technician_id)), h('td', { class: 'nowrap' }, `${timeKey(new Date(l.start_at))}–${timeKey(new Date(l.end_at))}`),
-        h('td', { class: 'num' }, money(cancelled || !l.confirmed ? 0 : Number(l.price) * l.qty)), h('td', { class: 'acts' }, acts));
+        h('td', { class: 'num' }, money(cancelled || !l.confirmed ? 0 : Number(l.price) * l.qty),
+          l.price_type === 'from' && !cancelled ? h('div', { class: l.price_confirmed ? 'muted small' : 'small flag' }, l.price_confirmed ? `from ${money(l.list_price)}${l.price_reason ? ` · ${l.price_reason}` : ''}` : `from ${money(l.list_price)} · final price not set`) : null),
+        h('td', { class: 'acts' }, acts));
     });
     const servicesCard = h('section', { class: 'card' },
       h('div', { class: 'row gap spread' }, h('h3', {}, 'Services'), front && open ? btn('+ Add service', 'small', () => addExtraDialog(b)) : null),
@@ -200,6 +219,7 @@ async function detail(root, id) {
       const done = b.status === 'Service Done';
       const checks = [
         [done, b.status === 'Service Done' ? 'Service marked as done' : `The technician has not marked the service as done (now: ${b.status})`],
+        [!unpriced.length, unpriced.length ? `Set the final price of: ${unpriced.map(l => l.name).join(', ')}` : 'Final prices set'],
         [!unconfirmed.length, unconfirmed.length ? `${unconfirmed.length} extra service(s) to confirm` : 'Extra services confirmed'],
         [dStatus !== 'pending', dStatus === 'pending' ? 'Discount waiting for manager approval' : 'Discount settled'],
         [Math.abs(due) < 0.005, Math.abs(due) < 0.005 ? 'Payments equal the total' : `Payments differ from the total by ${money(due)}`],
