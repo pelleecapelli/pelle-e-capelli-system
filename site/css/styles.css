@@ -189,3 +189,14 @@ fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 .5rem;
 .conf-label { font-weight: 600; margin-top: .25rem; } .conf textarea { width: 100%; padding: .75rem; line-height: 1.5; border: 1px solid #cdd1de; border-radius: 8px; font: inherit; resize: vertical; }
 .modal-foot { flex-wrap: wrap; }
 .modal { width: min(780px, 100%); }
+
+.dp { margin-top: 1rem; } .dp h4 { margin: .25rem 0 .5rem; }
+.dp-wrap { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: auto; background: #fff; }
+.dp-gut { width: 44px; flex: none; } .dp-col { flex: 1; min-width: 92px; border-left: 1px solid var(--line); }
+.dp-head { height: 30px; display: flex; align-items: center; justify-content: center; gap: .3rem; font-size: .8rem; font-weight: 600; border-bottom: 1px solid var(--line); background: #f6f7fb; } .dp-head small { color: #b42318; font-weight: 400; }
+.dp-body { position: relative; background-image: linear-gradient(var(--line) 1px, transparent 1px); background-size: 100% 54px; }
+.dp-col.off .dp-body { background-color: #f1f2f6; }
+.dp-hr { position: absolute; right: 4px; font-size: .68rem; color: #778; transform: translateY(-6px); }
+.dp-busy { position: absolute; left: 3px; right: 3px; border-radius: 4px; background: repeating-linear-gradient(45deg, #dfe2ec, #dfe2ec 4px, #eceef5 4px, #eceef5 8px); }
+.dp-new { position: absolute; left: 3px; right: 3px; border-radius: 5px; background: #1f8f5c; color: #fff; font-size: .7rem; padding: 2px 4px; overflow: hidden; line-height: 1.2; }
+.dp-key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; } .dp-key.busy { background: #dfe2ec; } .dp-key.new { background: #1f8f5c; }

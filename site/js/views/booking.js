@@ -1,11 +1,11 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612111802';
-import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal } from '../ui.js?v=202612111802';
+} from '../store.js?v=202612111805';
+import { h, toast, errMsg, money, debounce, serviceOptions, setKids, openModal } from '../ui.js?v=202612111805';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor,
-} from '../logic.js?v=202612111802';
+} from '../logic.js?v=202612111805';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
@@ -88,6 +88,28 @@ export async function mount(root, { arg } = {}) {
   }
   const slotMsg = h('div', { class: 'slot-msg' });
   const suggestBox = h('div', { class: 'suggest' });
+  const preview = h('div', { class: 'dp' });
+  // day preview: technician columns, existing busy time greyed, this booking highlighted
+  function drawPreview() {
+    const PPM = 0.9, open = minutesOf(state.settings.open_time), close = minutesOf(state.settings.close_time);
+    const dayStart = toDate(S.date, minutesToTime(open)).getTime();
+    const y = ms => Math.max(0, Math.min((close - open) * PPM, ((ms - dayStart) / 60000) * PPM));
+    const techs = state.technicians.filter(t => t.active);
+    const mine = new Map();
+    for (const l of S.plan || []) { const a = mine.get(l.techId) || []; a.push(l); mine.set(l.techId, a); }
+    const cols = techs.map(t => {
+      const on = worksOn(t.id, S.date);
+      const busy = S.blocks.filter(b => b.technician_id === t.id).map(b => h('div', { class: 'dp-busy', title: 'Busy', style: `top:${y(b.s)}px;height:${Math.max(y(b.e) - y(b.s), 2)}px` }));
+      const ours = (mine.get(t.id) || []).map(l => h('div', { class: 'dp-new', style: `top:${y(l.start)}px;height:${Math.max(y(l.end) - y(l.start), 14)}px` }, `${timeKey(new Date(l.start))} ${l.name}`));
+      return h('div', { class: `dp-col${on ? '' : ' off'}` }, h('div', { class: 'dp-head' }, t.name, on ? '' : h('small', {}, 'off')),
+        h('div', { class: 'dp-body', style: `height:${(close - open) * PPM}px` }, ...busy, ...ours));
+    });
+    const hours = [];
+    for (let m = Math.ceil(open / 60) * 60; m < close; m += 60) hours.push(h('div', { class: 'dp-hr', style: `top:${(m - open) * PPM}px` }, minutesToTime(m)));
+    setKids(preview, h('h4', {}, `Schedule · ${fmtDayLong(S.date)}`),
+      h('div', { class: 'dp-wrap' }, h('div', { class: 'dp-gut' }, h('div', { class: 'dp-head' }, ''), h('div', { class: 'dp-body', style: `height:${(close - open) * PPM}px` }, ...hours)), ...cols),
+      h('p', { class: 'hint' }, h('span', { class: 'dp-key busy' }), ' Already booked   ', h('span', { class: 'dp-key new' }), ' This booking'));
+  }
 
   // ---- 4 services ----
   // searchable service picker: a table (code | service | min | IS | HS), click a row to add
@@ -238,7 +260,7 @@ export async function mount(root, { arg } = {}) {
     }
     if (S.pickFirst && S.free && S.free.size && !S.free.has(S.time)) { S.time = [...S.free][0]; S.pickFirst = false; return replan(); }
     S.pickFirst = false;
-    drawSlots(); renderSuggest(); renderCart(); renderSlotMsg(); renderSummary();
+    drawSlots(); drawPreview(); renderSuggest(); renderCart(); renderSlotMsg(); renderSummary();
   }
   function renderSuggest() {
     if (!S.cart.length) return setKids(suggestBox, h('p', { class: 'hint' }, 'Add the services first, then the available times for the chosen date appear here.'));
@@ -389,7 +411,7 @@ export async function mount(root, { arg } = {}) {
           field('Date', dateInput),
           suggestBox,
           h('div', { class: 'field' }, h('span', {}, 'Start time'), slotGrid),
-          slotMsg)),
+          slotMsg, preview)),
       h('div', { class: 'col sticky' }, summary)));
   [building, unit, contact].forEach(el => el.addEventListener('input', renderSummary));
   renderPicker(); syncLoc(); await replan();
