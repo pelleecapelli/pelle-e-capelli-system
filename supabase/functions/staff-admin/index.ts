@@ -40,7 +40,6 @@ Deno.serve(async (req) => {
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: 'Enter a valid email address' }, 400);
       if (password.length < 10) return json({ error: 'The password must be at least 10 characters' }, 400);
       if (!ROLES.includes(b.role)) return json({ error: 'Choose a role' }, 400);
-      if (b.role === 'technician' && !b.technician_id) return json({ error: 'Link a technician to this login' }, 400);
       const { data: created, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
       if (error) return json({ error: error.message }, 400);
       const { error: pe } = await admin.from('profiles').insert({
@@ -54,7 +53,6 @@ Deno.serve(async (req) => {
     if (b.action === 'update') {
       if (!ROLES.includes(b.role)) return json({ error: 'Choose a role' }, 400);
       if (b.user_id === u.user.id && (b.role !== 'manager' || b.active === false)) return json({ error: 'You cannot remove your own manager access' }, 400);
-      if (b.role === 'technician' && !b.technician_id) return json({ error: 'Link a technician to this login' }, 400);
       const { error } = await admin.from('profiles').update({
         full_name: String(b.full_name || '').trim(), role: b.role, technician_id: b.role === 'technician' ? b.technician_id : null,
         working_days: cleanDays(b.working_days), active: b.active !== false,

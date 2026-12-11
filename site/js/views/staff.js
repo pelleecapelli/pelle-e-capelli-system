@@ -1,6 +1,6 @@
-import { state, fetchStaff, staffAdmin } from '../store.js?v=202612112033';
-import { h, toast, errMsg, openModal, setKids, confirmDialog } from '../ui.js?v=202612112033';
-import { WEEKDAYS, fmtDateTime } from '../logic.js?v=202612112033';
+import { state, fetchStaff, staffAdmin } from '../store.js?v=202612112037';
+import { h, toast, errMsg, openModal, setKids, confirmDialog } from '../ui.js?v=202612112037';
+import { WEEKDAYS, fmtDateTime } from '../logic.js?v=202612112037';
 
 const ROLE_LABEL = { reception: 'Reception', technician: 'Technician', manager: 'Manager', owner: 'Owner' };
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
@@ -36,12 +36,13 @@ export async function mount(root) {
     const isNew = !p;
     const f = { name: h('input', { type: 'text', value: p?.full_name || '' }), email: h('input', { type: 'email', value: p?.email || '', disabled: !isNew, autocomplete: 'off' }),
       role: h('select', {}, Object.entries(ROLE_LABEL).map(([k, l]) => h('option', { value: k, selected: p?.role === k }, l))),
-      tech: h('select', {}, h('option', { value: '' }, 'Choose…'), ...state.technicians.filter(t => t.active || t.id === p?.technician_id).map(t => h('option', { value: t.id, selected: t.id === p?.technician_id }, t.name))),
       active: h('input', { type: 'checkbox', checked: p ? p.active !== false : true }) };
     const pwb = passwordBox();
     const days = new Set(p?.working_days || [0, 1, 2, 3, 4, 5, 6]);
     const dayBox = h('div', { class: 'daychecks' }, WEEKDAYS.map((d, i) => { const b = h('input', { type: 'checkbox', checked: days.has(i), onchange: () => (b.checked ? days.add(i) : days.delete(i)) }); return h('label', { class: 'check' }, b, d); }));
-    const techField = field('Which technician is this?', f.tech), dayField = field('Works on', dayBox, 'Used for the reception share of the salon target');
+    const linked = p?.technician_id ? state.technicians.find(t => t.id === p.technician_id) : null;
+    const techField = h('p', { class: 'hint' }, linked ? `Linked technician: ${linked.name}.` : 'After saving, add this person in Setup → Technicians (pick this login there) to set their services, days and commission.'),
+     dayField = field('Works on', dayBox, 'Used for the reception share of the salon target');
     const sync = () => { techField.hidden = f.role.value !== 'technician'; dayField.hidden = f.role.value !== 'reception'; };
     f.role.addEventListener('change', sync); sync();
     openModal(isNew ? 'New staff login' : `Edit ${p.full_name || p.email}`, h('div', {},
@@ -50,7 +51,7 @@ export async function mount(root) {
       isNew ? null : h('label', { class: 'check' }, f.active, ' Can sign in')),
       [{ label: isNew ? 'Create login' : 'Save', class: 'primary', onClick: async close => {
         try {
-          const base = { full_name: f.name.value.trim(), role: f.role.value, technician_id: f.tech.value || null, working_days: [...days].sort() };
+          const base = { full_name: f.name.value.trim(), role: f.role.value, technician_id: p?.technician_id || null, working_days: [...days].sort() };
           if (isNew) { await staffAdmin('create', { ...base, email: f.email.value.trim(), password: pwb.pw.value }); toast('Login created — pass the password to them in person', 'success'); }
           else { await staffAdmin('update', { ...base, user_id: p.user_id, active: f.active.checked }); toast('Saved', 'success'); }
           close(); load();
@@ -76,7 +77,7 @@ export async function mount(root) {
       h('section', { class: 'card' }, h('div', { class: 'row gap spread' }, h('h3', {}, 'Staff logins'), h('button', { class: 'btn small primary', type: 'button', disabled: !!S.error, onclick: () => staffDialog() }, '+ New login')),
         h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' }, h('thead', {}, h('tr', {}, ['Name', 'Email', 'Role', 'Technician', 'Last sign-in', 'Status', ''].map(t => h('th', {}, t)))),
           h('tbody', {}, S.staff.map(p => h('tr', { class: p.active ? '' : 'muted' }, h('td', {}, p.full_name || '—', p.user_id === state.user?.id ? h('span', { class: 'pill' }, 'you') : null), h('td', {}, p.email), h('td', {}, ROLE_LABEL[p.role] || h('span', { class: 'error' }, 'no role')),
-            h('td', {}, p.technician_id ? state.technicians.find(t => t.id === p.technician_id)?.name || '' : ''), h('td', {}, p.last_sign_in_at ? fmtDateTime(p.last_sign_in_at) : '—'), h('td', {}, p.active ? h('span', { class: 'pill ok' }, 'Active') : h('span', { class: 'pill' }, 'Off')),
+            h('td', {}, p.technician_id ? state.technicians.find(t => t.id === p.technician_id)?.name || '' : (p.role === 'technician' ? h('span', { class: 'flag' }, 'Not added in Setup yet') : '')), h('td', {}, p.last_sign_in_at ? fmtDateTime(p.last_sign_in_at) : '—'), h('td', {}, p.active ? h('span', { class: 'pill ok' }, 'Active') : h('span', { class: 'pill' }, 'Off')),
             h('td', { class: 'row gap' }, h('button', { class: 'btn small', type: 'button', disabled: !!S.error, onclick: () => staffDialog(p) }, 'Edit'), h('button', { class: 'btn small', type: 'button', disabled: !!S.error, onclick: () => passwordDialog(p) }, 'Password'), p.user_id === state.user?.id ? null : h('button', { class: 'btn small danger-ghost', type: 'button', disabled: !!S.error, onclick: () => removeLogin(p) }, 'Remove')))))))));
   }
 

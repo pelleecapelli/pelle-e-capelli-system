@@ -1,8 +1,8 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
-  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive } from '../store.js?v=202612112033';
-import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612112033';
-import { WEEKDAYS, todayKey } from '../logic.js?v=202612112033';
+  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin } from '../store.js?v=202612112037';
+import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612112037';
+import { WEEKDAYS, todayKey } from '../logic.js?v=202612112037';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));
@@ -10,12 +10,12 @@ const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));
 // Manager: everything the salon decides — hours, menu, prices, team, quotas, targets.
 export async function mount(root) {
   const canEdit = state.profile.role === 'manager';
-  const S = { tab: 'services', rules: [], targets: [] };
+  const S = { tab: 'services', rules: [], targets: [], logins: [] };
   const tabs = h('div', { class: 'range', role: 'tablist' });
   const body = h('div', { class: 'stack' });
   const TABS = [['services', 'Services'], ['combos', 'Combos'], ['team', 'Technicians'], ['targets', 'Targets'], ['areas', 'Home areas'], ['salon', 'Salon']];
 
-  async function refresh() { await loadReference(); [S.rules, S.targets] = await Promise.all([fetchCommissionRules().catch(() => []), fetchSalonTargets().catch(() => [])]); draw(); }
+  async function refresh() { await loadReference(); [S.rules, S.targets, S.logins] = await Promise.all([fetchCommissionRules().catch(() => []), fetchSalonTargets().catch(() => []), fetchStaff().catch(() => [])]); draw(); }
   const guard = async (fn, msg) => { try { await fn(); if (msg) toast(msg, 'success'); await refresh(); return true; } catch (e) { toast(errMsg(e), 'error'); return false; } };
   const dayChecks = (selected, onChange) => h('div', { class: 'daychecks' }, WEEKDAYS.map((d, i) => {
     const box = h('input', { type: 'checkbox', checked: selected.has(i), 'aria-label': d, onchange: () => onChange(i, box.checked) }); return h('label', { class: 'check' }, box, d);
@@ -144,6 +144,16 @@ export async function mount(root) {
     const days = new Set(t.working_days || [0, 1, 2, 3, 4, 5, 6]);
     const skills = new Set(t.id ? [...(state.techServices.get(t.id) || [])] : []);
     const skillBox = skillPicker(state.services.filter(s => s.active), skills);
+    // a technician must have a login: pick one that has no technician record yet
+    const myLogin = t.id ? S.logins.find(p => p.technician_id === t.id) : null;
+    const freeLogins = S.logins.filter(p => p.role === 'technician' && p.active && !p.technician_id);
+    const loginSel = h('select', {}, h('option', { value: '' }, freeLogins.length ? 'Choose a login…' : 'No technician logins waiting'), ...freeLogins.map(p => h('option', { value: p.user_id }, p.full_name || p.email)));
+    const pickedLogin = () => freeLogins.find(p => p.user_id === loginSel.value) || null;
+    if (!t.id) { f.name.readOnly = true; f.name.placeholder = 'Taken from the login'; }
+    loginSel.addEventListener('change', () => { if (!t.id) f.name.value = pickedLogin()?.full_name || ''; });
+    const loginBox = myLogin
+      ? h('p', {}, h('strong', {}, myLogin.full_name || myLogin.email), h('span', { class: 'muted' }, ' · signs in with this login'))
+      : h('div', { class: 'stack' }, loginSel, !freeLogins.length ? h('p', { class: 'hint' }, 'Create the login first: Staff → New login with the role Technician. Then come back here and pick it.', ' ', h('a', { href: '#/staff', onclick: () => closeDlg() }, 'Go to Staff')) : (t.id ? h('p', { class: 'hint' }, 'This technician has no login yet. Pick one to link it.') : null));
     let closeDlg = () => {};
     const removeBtn = t.id && canEdit ? h('button', { type: 'button', class: 'btn danger-ghost', onclick: async () => {
       if (!await confirmDialog(`Remove ${t.name} from the salon? This cannot be undone.`, 'Remove technician', true)) return;
@@ -155,15 +165,17 @@ export async function mount(root) {
           }
         } else toast(errMsg(e), 'error');
       } } }, 'Remove technician') : null;
-    closeDlg = modal(t.id ? `Edit ${t.name}` : 'New technician', h('div', {}, h('div', { class: 'grid2' }, field('Name', f.name), field('Speciality', f.spec)), field('Works on', dayChecks(days, (i, on) => (on ? days.add(i) : days.delete(i)))),
+    closeDlg = modal(t.id ? `Edit ${t.name}` : 'New technician', h('div', {}, field('Staff login', loginBox), h('div', { class: 'grid2' }, field('Name', f.name), field('Speciality', f.spec)), field('Works on', dayChecks(days, (i, on) => (on ? days.add(i) : days.delete(i)))),
       h('div', {}, h('label', { class: 'check' }, f.home, ' Can do home service'), h('label', { class: 'check' }, f.active, ' Active')),
       h('h4', {}, 'Commission'), h('p', { class: 'hint' }, 'Once the daily quota is reached, the rate applies to the whole day’s total (before VAT). Changes apply from the date below and never rewrite earlier days.'),
       h('div', { class: 'grid3' }, field('Daily quota (AED)', f.quota), field('Commission rate (%)', f.rate), field('Applies from', f.from)), field('Services they can do', skillBox), removeBtn ? h('div', { class: 'danger-zone' }, h('h4', {}, 'Remove'), h('p', { class: 'hint' }, 'To stop booking someone temporarily, untick Active or use the Roster instead.'), removeBtn) : null), async () => {
+      if (!t.id && !pickedLogin()) { toast(freeLogins.length ? 'Choose the staff login for this technician' : 'Create the technician’s login in Staff first', 'error'); return false; }
       if (!f.name.value.trim()) { toast('Name is required', 'error'); return false; }
       return guard(async () => {
         const row = { name: f.name.value.trim(), specialization: f.spec.value.trim() || null, working_days: [...days].sort(), does_home: f.home.checked, active: f.active.checked, daily_quota: num(f.quota) }; if (t.id) row.id = t.id;
         const saved = await saveTechnician(row);
         await setTechServices(saved.id, [...skills]);
+        if (pickedLogin() && !myLogin) await linkTechnicianLogin(pickedLogin().user_id, saved.id);
         const q = num(f.quota), pr = num(f.rate) / 100;
         if (!r || Number(r.daily_quota) !== q || Math.abs(Number(r.rate) - pr) > 1e-9) await addCommissionRule({ technician_id: saved.id, effective_from: f.from.value || todayKey(), daily_quota: q, rate: pr });
       }, 'Technician saved');
