@@ -1,6 +1,7 @@
-import { state, daySummary, closeDay, reopenDay, fetchClose, salonName } from '../store.js?v=202612112120';
-import { h, toast, errMsg, money, confirmDialog, downloadCSV } from '../ui.js?v=202612112120';
-import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612112120';
+import { state, daySummary, closeDay, reopenDay, fetchClose, salonName } from '../store.js?v=202612112130';
+import { h, toast, errMsg, money, confirmDialog, downloadCSV } from '../ui.js?v=202612112130';
+import { CONFIG } from '../config.js?v=202612112130';
+import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612112130';
 
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 const hhmm = iso => (iso ? timeKey(new Date(iso)) : '');
@@ -33,20 +34,42 @@ export async function mount(root, { arg } = {}) {
     return rows;
   }
 
-  // The printable report: browsers offer "Save as PDF" in the print dialog
+  // The printable report (A4): letterhead, key figures, job cards, then a separate page with all the other details.
   function printReport() {
     const s = S.s, pr = document.getElementById('print-root');
-    const tbl = (head, body, numFrom = 1) => h('table', { class: 'tbl plain', style: 'width:100%;margin-bottom:1rem' }, h('thead', {}, h('tr', {}, head.map((t, i) => h('th', { class: i >= numFrom ? 'num' : '' }, t)))), h('tbody', {}, body));
-    pr.replaceChildren(h('div', { style: 'font-family:system-ui,sans-serif;color:#111' },
-      h('h1', { style: 'margin:0' }, salonName()), h('h2', { style: 'margin:.2rem 0 1rem' }, `Daily close — ${fmtDayLong(S.day)}`),
-      h('p', {}, S.closed ? `Closed ${new Date(S.closed.closed_at).toLocaleString('en-GB', { timeZone: 'Asia/Dubai' })}${S.closed.note ? ` · ${S.closed.note}` : ''}` : 'Not closed yet — preview'),
-      h('h3', {}, 'Sales'), tbl(['Ref', 'Customer', 'Technicians', 'Subtotal', 'Discount', 'VAT', 'Total'], s.jobs.map(j => h('tr', {}, h('td', {}, j.ref), h('td', {}, j.customer), h('td', {}, j.technicians), h('td', { class: 'num' }, money(j.subtotal)), h('td', { class: 'num' }, money(j.discount)), h('td', { class: 'num' }, money(j.vat)), h('td', { class: 'num' }, money(j.total)))), 3),
-      h('p', {}, `Total sales ${money(sum(s.jobs, j => j.total))} (VAT ${money(sum(s.jobs, j => j.vat))}) · ${s.jobs.length} job card(s)`),
-      h('h3', {}, 'Payments received'), tbl(['Method', 'Amount'], methodRows(s.payments)),
-      h('h3', {}, 'Refunds'), tbl(['Method', 'Amount'], methodRows(s.refunds)),
-      h('h3', {}, 'Tips collected'), tbl(['Technician', 'Method', 'Amount'], s.tips.length ? s.tips.map(t => h('tr', {}, h('td', {}, t.technician), h('td', {}, t.method), h('td', { class: 'num' }, money(t.amount)))) : [h('tr', {}, h('td', { colspan: 3 }, 'None'))], 2),
-      h('h3', {}, 'Commission'), tbl(['Technician', 'Revenue', 'Quota', 'Commission'], s.commission.map(c => h('tr', {}, h('td', {}, c.technician), h('td', { class: 'num' }, money(c.revenue)), h('td', { class: 'num' }, c.met ? `reached (${money(c.quota, 0)})` : `not reached (${money(c.quota, 0)})`), h('td', { class: 'num' }, money(c.commission))))),
-      s.reception.length ? [h('h3', {}, 'Reception share'), tbl(['Name', 'Salon revenue', 'Target', 'Share'], s.reception.map(r => h('tr', {}, h('td', {}, r.name), h('td', { class: 'num' }, money(r.salon_revenue)), h('td', { class: 'num' }, money(r.target, 0)), h('td', { class: 'num' }, money(r.bonus)))))] : null));
+    const f2 = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const tbl = (head, body, foot, numFrom = 1, keep = true) => h('table', { class: 'rp-tbl' + (keep ? ' keep' : '') },
+      h('thead', {}, h('tr', {}, head.map((t, i) => h('th', { class: i >= numFrom ? 'n' : '' }, t)))), h('tbody', {}, body), foot ? h('tfoot', {}, foot) : null);
+    const tr = (cells, numFrom = 1) => h('tr', {}, cells.map((c, i) => h('td', { class: i >= numFrom ? 'n' : '' }, c)));
+    const none = n => [h('tr', {}, h('td', { colspan: n, class: 'rp-muted' }, 'None'))];
+    const sales = sum(s.jobs, j => j.total), vat = sum(s.jobs, j => j.vat), net = sales - vat;
+    const stamp = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Dubai', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const foot = `${salonName()} · Daily Close Report · ${S.day}`.replace(/["\\]/g, '');
+    const status = S.closed ? `Closed ${new Date(S.closed.closed_at).toLocaleString('en-GB', { timeZone: 'Asia/Dubai', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}` : 'Preview — not closed';
+    const kp = (l, v) => h('div', {}, h('span', {}, l), h('strong', {}, v));
+    pr.replaceChildren(h('div', { class: 'rp' },
+      h('style', {}, `@page rp { @bottom-left { content: "${foot}"; } }`),
+      h('div', { class: 'rp-hd' },
+        h('div', { class: 'rp-brand' }, CONFIG.LOGO_URL ? h('img', { src: CONFIG.LOGO_URL, alt: '' }) : null, h('div', {}, h('div', { class: 'rp-nm' }, salonName()), h('div', { class: 'rp-sub' }, 'Abu Dhabi · United Arab Emirates'))),
+        h('div', { class: 'rp-rt' }, h('div', { class: 'rp-tt' }, 'Daily Close Report'), h('div', {}, fmtDayLong(S.day)))),
+      h('div', { class: 'rp-st' }, h('span', {}, 'Status: ', h('span', { class: 'rp-badge' }, status), S.closed && S.closed.note ? ` · ${S.closed.note}` : ''), h('span', {}, 'Generated ', h('b', {}, stamp))),
+      h('div', { class: 'rp-kp' }, kp('Sales incl. VAT', `AED ${f2(sales)}`), kp('Sales before VAT', `AED ${f2(net)}`), kp('VAT', `AED ${f2(vat)}`), kp('Job cards', String(s.jobs.length))),
+      h('h3', {}, 'Sales — completed job cards'),
+      tbl(['Ref', 'Customer', 'Technicians', 'Subtotal', 'Discount', 'VAT', 'Total'],
+        s.jobs.length ? s.jobs.map(j => tr([j.ref, j.customer, j.technicians, f2(j.subtotal), f2(j.discount), f2(j.vat), f2(j.total)], 3)) : none(7),
+        s.jobs.length ? h('tr', {}, h('td', { colspan: 3 }, 'Total (AED)'), h('td', { class: 'n' }, f2(sum(s.jobs, j => j.subtotal))), h('td', { class: 'n' }, f2(sum(s.jobs, j => j.discount))), h('td', { class: 'n' }, f2(vat)), h('td', { class: 'n' }, f2(sales))) : null, 3, false),
+      h('div', { class: 'rp-page2' },
+        h('div', { class: 'rp-two' },
+          h('div', {}, h('h3', {}, 'Payments received'), tbl(['Method', 'Amount'], s.payments.length ? s.payments.map(p => tr([p.method, f2(p.amount)])) : none(2), s.payments.length ? tr(['Total (AED)', f2(sum(s.payments, p => p.amount))]) : null)),
+          h('div', {}, h('h3', {}, 'Refunds'), tbl(['Method', 'Amount'], s.refunds.length ? s.refunds.map(p => tr([p.method, f2(p.amount)])) : none(2), s.refunds.length ? tr(['Total (AED)', f2(sum(s.refunds, p => p.amount))]) : null))),
+        h('h3', {}, 'Tips collected (not sales)'),
+        tbl(['Technician', 'Method', 'Amount'], s.tips.length ? s.tips.map(t => tr([t.technician, t.method, f2(t.amount)], 2)) : none(3), s.tips.length ? tr(['Total (AED)', '', f2(sum(s.tips, t => t.amount))], 2) : null, 2),
+        h('h3', {}, 'Technician commission'),
+        tbl(['Technician', 'Revenue', 'Daily quota', 'Quota', 'Commission'], s.commission.length ? s.commission.map(c => h('tr', {}, h('td', {}, c.technician), h('td', { class: 'n' }, f2(c.revenue)), h('td', { class: 'n' }, money(c.quota, 0).replace('AED', '').trim()), h('td', {}, c.met ? 'Reached' : 'Not reached'), h('td', { class: 'n' }, f2(c.commission)))) : none(5),
+          s.commission.length ? h('tr', {}, h('td', {}, 'Total (AED)'), h('td', { class: 'n' }, f2(sum(s.commission, c => c.revenue))), h('td', {}), h('td', {}), h('td', { class: 'n' }, f2(sum(s.commission, c => c.commission)))) : null),
+        s.reception.length ? [h('h3', {}, 'Reception share'), tbl(['Name', 'Salon revenue', 'Daily target', 'Share'], s.reception.map(r => tr([r.name, f2(r.salon_revenue), money(r.target, 0).replace('AED', '').trim(), f2(r.bonus)])))] : null,
+        h('div', { class: 'rp-sg' }, h('div', {}, 'Prepared by'), h('div', {}, 'Reviewed by (Manager)'), h('div', {}, 'Approved by (Owner)')),
+        h('p', { class: 'rp-note' }, 'All amounts in AED. Tips are not sales and are excluded from the totals above.'))));
     window.print();
   }
 
