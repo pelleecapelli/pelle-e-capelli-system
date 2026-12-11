@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js?v=202612112041';
+import { CONFIG } from './config.js?v=202612112055';
 
 // Tiny DOM builder. Text is always inserted as text nodes (never innerHTML),
 // so customer names and notes can't inject markup.
@@ -56,7 +56,8 @@ export function toast(msg, type = 'info') {
   setTimeout(() => el.remove(), 4300);
 }
 
-export function openModal(title, body, actions = [], { onClose } = {}) {
+// On phones every pop-up except a confirmation (confirm: true) opens as a full screen, so nothing jumps while typing or searching.
+export function openModal(title, body, actions = [], { onClose, confirm = false } = {}) {
   const root = document.getElementById('modal-root');
   let closed = false;
   const close = () => {
@@ -69,7 +70,7 @@ export function openModal(title, body, actions = [], { onClose } = {}) {
   const onKey = e => { if (e.key === 'Escape') close(); };
   let downOnBackdrop = false; // selecting text and releasing the mouse outside must not close the pop-up
   const overlay = h('div', { class: 'overlay', onmousedown: e => { downOnBackdrop = e.target === overlay; }, ontouchstart: e => { downOnBackdrop = e.target === overlay; }, onclick: e => { if (e.target === overlay && downOnBackdrop) close(); downOnBackdrop = false; } },
-    h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+    h('div', { class: `modal${confirm ? ' modal-confirm' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
       h('div', { class: 'modal-head' }, h('h3', {}, title),
         h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: close }, '✕')),
       h('div', { class: 'modal-body' }, body),
@@ -94,7 +95,7 @@ export function confirmDialog(message, okLabel = 'Confirm', danger = false) {
     openModal('Please confirm', h('p', {}, message), [
       { label: 'Cancel', onClick: c => { answer(false); c(); } },
       { label: okLabel, class: danger ? 'danger' : 'primary', onClick: c => { answer(true); c(); } },
-    ], { onClose: () => { if (!answered) resolve(false); } });
+    ], { confirm: true, onClose: () => { if (!answered) resolve(false); } });
   });
 }
 

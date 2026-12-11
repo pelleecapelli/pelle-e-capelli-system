@@ -394,3 +394,37 @@ fieldset .check { width: auto; display: flex; }
 .rs-btn.changed { box-shadow: inset 0 0 0 2px #d4a24a; } .rs-flag { font-size: .68rem; font-weight: 500; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a5a00; }
 .rs-btn:hover { filter: brightness(.97); }
 .danger-zone { margin-top: 1rem; padding-top: .8rem; border-top: 1px dashed #f4b8b0; } .danger-zone h4 { margin: 0 0 .2rem; color: #912018; }
+
+/* ---- Phones: forms and pickers are full screens; only confirmations stay pop-ups ---- */
+.picker-top { display: none; }
+@media (max-width: 640px) {
+  .overlay { display: block; padding: 0; background: #fff; backdrop-filter: none; }
+  .modal:not(.modal-confirm) { position: fixed; inset: 0; width: 100%; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; box-shadow: none; animation: screen-in .18s ease-out; }
+  .modal:not(.modal-confirm) .modal-head { position: sticky; top: 0; z-index: 2; background: #fff; padding: .8rem 1rem; } .modal:not(.modal-confirm) .modal-head::before { display: none; }
+  .modal:not(.modal-confirm) .modal-body { flex: 1; min-height: 0; padding: .9rem 1rem 1.2rem; }
+  .modal:not(.modal-confirm) .modal-foot { padding: .7rem 1rem calc(.7rem + env(safe-area-inset-bottom)); box-shadow: 0 -4px 12px rgba(26,26,46,.06); }
+  .sticky-search { position: sticky; top: 0; z-index: 1; box-shadow: 0 0 0 6px #fff; }
+  /* confirmations: a small centred card */
+  .overlay:has(.modal-confirm) { display: grid; place-items: center; padding: 1.25rem; background: rgba(20, 22, 40, .5); backdrop-filter: blur(4px); }
+  .modal-confirm { width: min(420px, 100%); max-height: 80dvh; border-radius: 16px; animation: none; }
+  .modal-confirm .modal-head::before { display: none; } .modal-confirm .modal-head { padding: .9rem 1rem; }
+  .modal-confirm .modal-foot { flex-direction: row; position: static; box-shadow: none; } .modal-confirm .modal-foot .btn { flex: 1; width: auto; }
+  /* the service picker on New booking: also a full screen */
+  .picker-panel:not([hidden]) { position: fixed; inset: 0; z-index: 70; top: 0; border: 0; border-radius: 0; box-shadow: none; padding: 0 1rem 1rem; overflow-y: auto; height: 100dvh; }
+  .picker-panel .picker-top { display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 2; background: #fff; padding: .8rem 0; }
+  .picker-panel .picker-search { position: sticky; top: 3.4rem; z-index: 2; box-shadow: 0 0 0 6px #fff; }
+}
+@keyframes screen-in { from { transform: translateX(24px); opacity: .5; } to { transform: none; opacity: 1; } }
+@media (max-width: 640px) {
+  .pick-tbl { font-size: .82rem; } .pick-tbl th, .pick-tbl td { padding: .5rem .35rem; } .pick-tbl td.code, .pick-tbl td.num, .pick-tbl th.num { white-space: nowrap; }
+  .pick-tbl th:nth-child(3), .pick-tbl td:nth-child(3) { display: none; } /* minutes: not needed to choose */
+  .modal:not(.modal-confirm) .modal-body, .picker-panel { overflow-x: hidden; }
+}
+
+/* ---- technician job summary ---- */
+.sum-card h3 { margin: 0 0 .5rem; } .sum-lines { display: flex; flex-direction: column; gap: .5rem; }
+.sum-line { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; padding: .75rem .85rem; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.sum-line.mine { border-left: 4px solid var(--accent, #e94560); } .sum-line.waiting { background: #fffaf0; border-style: dashed; }
+.sum-main strong { font-size: 1.05rem; } .sum-price { font-weight: 700; font-size: 1.05rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sum-row { display: flex; justify-content: space-between; padding: .4rem 0; font-size: 1rem; font-variant-numeric: tabular-nums; } .sum-row.total { border-top: 1px solid var(--line); margin-top: .3rem; padding-top: .7rem; font-size: 1.4rem; font-weight: 800; }
+.sum-actions { display: flex; gap: .6rem; flex-wrap: wrap; } .sum-actions .btn { flex: 1; min-height: 48px; }

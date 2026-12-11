@@ -1,11 +1,11 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchBookings, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612112041';
-import { h, toast, errMsg, money, debounce, confirmDialog, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612112041';
+} from '../store.js?v=202612112055';
+import { h, toast, errMsg, money, debounce, confirmDialog, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612112055';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor, layoutLanes, dayRange,
-} from '../logic.js?v=202612112041';
+} from '../logic.js?v=202612112055';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
@@ -146,7 +146,7 @@ export async function mount(root, { arg } = {}) {
   const pickBody = h('div', { class: 'picker-list' });
   const pickChips = h('div', {});
   let pickCat = 'All';
-  const pickPanel = h('div', { class: 'picker-panel', hidden: true }, pickSearch, pickChips, pickBody);
+  const pickPanel = h('div', { class: 'picker-panel', hidden: true }, h('div', { class: 'picker-top' }, h('strong', {}, 'Add a service or combo'), h('button', { type: 'button', class: 'btn small', onclick: () => togglePicker(false) }, 'Close')), pickSearch, pickChips, pickBody);
   const picker = h('div', { class: 'picker' }, pickBtn, pickPanel);
   function togglePicker(open = pickPanel.hidden) {
     pickPanel.hidden = !open;

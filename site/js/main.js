@@ -1,8 +1,8 @@
-import { CONFIG } from './config.js?v=202612112041';
-const BUILD = '202612112041'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce, openModal } from './ui.js?v=202612112041';
-import { icon } from './icons.js?v=202612112041';
-import { todayKey, weekdayOf } from './logic.js?v=202612112041';
+import { CONFIG } from './config.js?v=202612112055';
+const BUILD = '202612112055'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce, openModal } from './ui.js?v=202612112055';
+import { icon } from './icons.js?v=202612112055';
+import { todayKey, weekdayOf } from './logic.js?v=202612112055';
 
 const ROUTES = {
   dashboard: { label: 'Dashboard',   icon: 'dashboard', roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },
@@ -73,7 +73,10 @@ async function boot() {
   }
 }
 
-function allowed() { return Object.entries(ROUTES).filter(([, r]) => r.roles.includes(store.state.profile.role)); }
+function allowed() {
+  const list = Object.entries(ROUTES).filter(([, r]) => r.roles.includes(store.state.profile.role));
+  return store.state.profile.role === 'technician' ? list.sort(([a], [b]) => (b === 'myday') - (a === 'myday')) : list; // technicians land on My day
+}
 
 const SIDE_KEY = 'side-collapsed';
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
