@@ -1,8 +1,8 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
-  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive } from '../store.js?v=202612112031';
-import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612112031';
-import { WEEKDAYS, todayKey } from '../logic.js?v=202612112031';
+  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive } from '../store.js?v=202612112033';
+import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612112033';
+import { WEEKDAYS, todayKey } from '../logic.js?v=202612112033';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));

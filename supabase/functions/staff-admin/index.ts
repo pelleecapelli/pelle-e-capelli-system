@@ -65,6 +65,18 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
 
+    if (b.action === 'delete') {
+      if (b.user_id === u.user.id) return json({ error: 'You cannot remove your own login' }, 400);
+      const { data: target } = await admin.from('profiles').select('role, active').eq('user_id', b.user_id).maybeSingle();
+      if (target?.role === 'manager' && target.active) {
+        const { count } = await admin.from('profiles').select('user_id', { count: 'exact', head: true }).eq('role', 'manager').eq('active', true);
+        if ((count || 0) < 2) return json({ error: 'There must always be one active manager' }, 400);
+      }
+      const { error } = await admin.auth.admin.deleteUser(b.user_id); // the staff profile goes with it
+      if (error) return json({ error: error.message }, 400);
+      return json({ ok: true });
+    }
+
     if (b.action === 'set_password') {
       const password = String(b.password || '');
       if (password.length < 10) return json({ error: 'The password must be at least 10 characters' }, 400);

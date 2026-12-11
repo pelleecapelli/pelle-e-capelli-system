@@ -1,6 +1,6 @@
-import { state, fetchStaff, staffAdmin } from '../store.js?v=202612112031';
-import { h, toast, errMsg, openModal, setKids } from '../ui.js?v=202612112031';
-import { WEEKDAYS, fmtDateTime } from '../logic.js?v=202612112031';
+import { state, fetchStaff, staffAdmin } from '../store.js?v=202612112033';
+import { h, toast, errMsg, openModal, setKids, confirmDialog } from '../ui.js?v=202612112033';
+import { WEEKDAYS, fmtDateTime } from '../logic.js?v=202612112033';
 
 const ROLE_LABEL = { reception: 'Reception', technician: 'Technician', manager: 'Manager', owner: 'Owner' };
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
@@ -58,6 +58,12 @@ export async function mount(root) {
       } }]);
   }
 
+  async function removeLogin(p) {
+    const who = p.full_name || p.email;
+    if (!await confirmDialog(`Remove the login for ${who}? They will no longer be able to sign in and this cannot be undone. Past bookings, tips and sign-offs stay, but will no longer show their name. To only stop them signing in for now, use Edit and untick “Can sign in” instead.`, 'Remove login', true)) return;
+    try { await staffAdmin('delete', { user_id: p.user_id }); toast(`Login for ${who} removed`, 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); }
+  }
+
   function passwordDialog(p) {
     const pwb = passwordBox();
     openModal(`New password for ${p.full_name || p.email}`, h('div', {}, field('New password', pwb.el, 'They will use this the next time they sign in.')),
@@ -71,7 +77,7 @@ export async function mount(root) {
         h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' }, h('thead', {}, h('tr', {}, ['Name', 'Email', 'Role', 'Technician', 'Last sign-in', 'Status', ''].map(t => h('th', {}, t)))),
           h('tbody', {}, S.staff.map(p => h('tr', { class: p.active ? '' : 'muted' }, h('td', {}, p.full_name || '—', p.user_id === state.user?.id ? h('span', { class: 'pill' }, 'you') : null), h('td', {}, p.email), h('td', {}, ROLE_LABEL[p.role] || h('span', { class: 'error' }, 'no role')),
             h('td', {}, p.technician_id ? state.technicians.find(t => t.id === p.technician_id)?.name || '' : ''), h('td', {}, p.last_sign_in_at ? fmtDateTime(p.last_sign_in_at) : '—'), h('td', {}, p.active ? h('span', { class: 'pill ok' }, 'Active') : h('span', { class: 'pill' }, 'Off')),
-            h('td', { class: 'row gap' }, h('button', { class: 'btn small', type: 'button', disabled: !!S.error, onclick: () => staffDialog(p) }, 'Edit'), h('button', { class: 'btn small', type: 'button', disabled: !!S.error, onclick: () => passwordDialog(p) }, 'Password')))))))));
+            h('td', { class: 'row gap' }, h('button', { class: 'btn small', type: 'button', disabled: !!S.error, onclick: () => staffDialog(p) }, 'Edit'), h('button', { class: 'btn small', type: 'button', disabled: !!S.error, onclick: () => passwordDialog(p) }, 'Password'), p.user_id === state.user?.id ? null : h('button', { class: 'btn small danger-ghost', type: 'button', disabled: !!S.error, onclick: () => removeLogin(p) }, 'Remove')))))))));
   }
 
   root.replaceChildren(h('h2', { class: 'view-title' }, 'Staff'), body);
