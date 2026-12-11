@@ -1,9 +1,9 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
   fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget,
-} from '../store.js?v=202612112010';
-import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf } from '../ui.js?v=202612112010';
-import { WEEKDAYS, todayKey } from '../logic.js?v=202612112010';
+} from '../store.js?v=202612112016';
+import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf } from '../ui.js?v=202612112016';
+import { WEEKDAYS, todayKey } from '../logic.js?v=202612112016';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));

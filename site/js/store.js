@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612112010';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612112010';
+import { CONFIG } from './config.js?v=202612112016';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612112016';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -24,6 +24,14 @@ export async function signIn(email, password) {
   const { data, error } = await sb.auth.signInWithPassword({ email, password });
   if (error) throw error;
   state.user = data.user;
+}
+// Manager only (the menu only offers it to them): check the current password, then set a new one
+export async function changeOwnPassword(current, next) {
+  const email = state.user?.email;
+  const chk = await sb.auth.signInWithPassword({ email, password: current });
+  if (chk.error) throw new Error('The current password is not right');
+  const { error } = await sb.auth.updateUser({ password: next });
+  if (error) throw new Error(error.message);
 }
 export async function signOut() { await sb.auth.signOut(); state.user = null; state.profile = null; }
 export async function getSessionUser() {

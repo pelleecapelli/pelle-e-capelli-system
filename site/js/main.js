@@ -1,8 +1,8 @@
-import { CONFIG } from './config.js?v=202612112010';
-const BUILD = '202612112010'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce } from './ui.js?v=202612112010';
-import { icon } from './icons.js?v=202612112010';
-import { todayKey, weekdayOf } from './logic.js?v=202612112010';
+import { CONFIG } from './config.js?v=202612112016';
+const BUILD = '202612112016'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce, openModal } from './ui.js?v=202612112016';
+import { icon } from './icons.js?v=202612112016';
+import { todayKey, weekdayOf } from './logic.js?v=202612112016';
 
 const ROUTES = {
   dashboard: { label: 'Dashboard',   icon: 'dashboard', roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },
@@ -97,8 +97,21 @@ function buildShell() {
   else logo.append(h('span', { class: 'logo-ph', title: 'Logo placeholder' }, 'LOGO'));
   const display = profile.full_name || store.state.user.email;
   const initials = display.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  function passwordDialog() {
+    const cur = h('input', { type: 'password', autocomplete: 'current-password' });
+    const a = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'At least 8 characters' });
+    const b = h('input', { type: 'password', autocomplete: 'new-password' });
+    const f = (l, el) => h('label', { class: 'field' }, h('span', {}, l), el);
+    openModal('Change my password', h('div', {}, f('Current password', cur), f('New password', a), f('Repeat the new password', b)),
+      [{ label: 'Save password', class: 'primary', onClick: async close => {
+        if (a.value.length < 8) { toast('The new password needs at least 8 characters', 'error'); return; }
+        if (a.value !== b.value) { toast('The two new passwords do not match', 'error'); return; }
+        try { await store.changeOwnPassword(cur.value, a.value); toast('Password changed', 'success'); close(); } catch (e) { toast(errMsg(e), 'error'); }
+      } }]);
+  }
   const menu = h('div', { class: 'usermenu', hidden: true },
     h('div', { class: 'um-id' }, h('strong', {}, display), h('span', {}, store.state.user.email || ''), h('span', { class: 'pill' }, profile.role)),
+    profile.role === 'manager' ? h('button', { class: 'um-out', type: 'button', onclick: () => { menu.hidden = true; passwordDialog(); } }, icon('staff'), 'Change my password') : null,
     h('button', { class: 'um-out', type: 'button', onclick: async () => { unsubscribe(); current?.destroy?.(); current = null; await store.signOut(); showLogin(); } }, icon('signout'), 'Sign out'));
   const userBtn = h('button', { class: 'userbtn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { e.stopPropagation(); const open = menu.hidden; menu.hidden = !open; userBtn.setAttribute('aria-expanded', String(open)); } },
     h('span', { class: 'avatar' }, initials), h('span', { class: 'ub-text' }, h('strong', {}, display), h('small', {}, profile.role)), icon('chevron'));
