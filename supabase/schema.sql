@@ -536,8 +536,15 @@ begin
       if p_status = 'Cancelled' and now() > v_b.start_at - make_interval(hours => v_late) then
         insert into booking_events (booking_id, kind, detail) values (p_id, 'late_change', jsonb_build_object('action', 'cancelled'));
       end if;
-    elsif p_status in ('In Progress','Service Done') then
-      raise exception 'The technician starts and finishes the service';
+    elsif p_status = 'Service Done' then
+      -- reception/manager can mark the service done when the technician has not (recorded in the log)
+      if not (v_b.status in ('Arrived','In Progress') or (v_b.location = 'HS' and v_b.status = 'Confirmed')) then
+        raise exception 'The service can only be marked done after the customer has arrived';
+      end if;
+      update bookings set status = 'Service Done', done_at = now(), started_at = coalesce(started_at, now()) where id = p_id returning * into v_b;
+      insert into booking_events (booking_id, kind, detail) values (p_id, 'service_done', jsonb_build_object('by', 'front_desk', 'note', p_reason));
+    elsif p_status = 'In Progress' then
+      raise exception 'The technician starts the service';
     else
       raise exception 'Unsupported status change';
     end if;

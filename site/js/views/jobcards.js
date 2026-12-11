@@ -1,10 +1,10 @@
 import {
   state, fetchBookings, fetchJobCard, searchBookings, setStatus, techName, addLine, confirmLine, cancelLine, requestDiscount, decideDiscount,
   addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund,
-} from '../store.js?v=202612111824';
-import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids } from '../ui.js?v=202612111824';
-import { todayKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612111824';
-import { pickService } from '../picker.js?v=202612111824';
+} from '../store.js?v=202612111831';
+import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids } from '../ui.js?v=202612111831';
+import { todayKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612111831';
+import { pickService } from '../picker.js?v=202612111831';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -146,6 +146,7 @@ async function detail(root, id) {
         if (b.location === 'IS') actions.push(btn('Customer arrived', 'primary', async () => {
           if (await confirmDialog(`Mark ${b.customer_name} as arrived? The technician will be able to start the service.`, 'Yes, arrived')) act(() => setStatus(b.id, 'Arrived'), 'Marked as arrived');
         }));
+        if (b.location === 'HS') actions.push(btn('Mark service done', '', async () => { if (await confirmDialog('The technician has not marked this home service as done. Mark it done on their behalf? This is recorded in the log.', 'Mark as done')) act(() => setStatus(b.id, 'Service Done'), 'Marked as done'); }));
         actions.push(btn('Cancel', 'danger-ghost', () => cancelBookingDialog(b, 'Cancelled')), btn('No-show', 'danger-ghost', () => cancelBookingDialog(b, 'No Show')));
       } else if (b.status === 'Arrived') {
         actions.push(btn('Undo arrived', '', () => act(() => setStatus(b.id, 'Confirmed'), 'Arrival undone')), btn('Cancel booking', 'danger-ghost', () => cancelBookingDialog(b, 'Cancelled')));
@@ -196,14 +197,17 @@ async function detail(root, id) {
     // ---- completion ----
     let completeCard = null;
     if (front && open) {
-      const done = b.status === 'Service Done' || (b.status === 'In Progress' && isManager);
+      const done = b.status === 'Service Done';
       const checks = [
-        [done, b.status === 'Service Done' ? 'Technician finished the service' : isManager ? 'Technician has not finished — manager can still complete' : `Waiting for the technician to finish (now: ${b.status})`],
+        [done, b.status === 'Service Done' ? 'Service marked as done' : `The technician has not marked the service as done (now: ${b.status})`],
         [!unconfirmed.length, unconfirmed.length ? `${unconfirmed.length} extra service(s) to confirm` : 'Extra services confirmed'],
         [dStatus !== 'pending', dStatus === 'pending' ? 'Discount waiting for manager approval' : 'Discount settled'],
         [Math.abs(due) < 0.005, Math.abs(due) < 0.005 ? 'Payments equal the total' : `Payments differ from the total by ${money(due)}`],
       ];
       const ready = checks.every(c => c[0]);
+      const markDone = ['Arrived', 'In Progress'].includes(b.status) ? btn('Mark service done myself', 'small', async () => {
+        if (await confirmDialog('The technician has not marked this service as done. Mark it done on their behalf? This is recorded in the log.', 'Mark as done')) act(() => setStatus(b.id, 'Service Done'), 'Marked as done');
+      }) : null;
       const inv = h('input', { type: 'text', placeholder: 'Invoice no. from the invoicing system (optional)', value: S.invoice, oninput: () => { S.invoice = inv.value; } });
       const tipMethod = h('select', { onchange: () => { S.tipMethod = tipMethod.value; } }, ['Card', 'Bank transfer', 'Other'].map(m => h('option', { value: m, selected: m === S.tipMethod }, m)));
       const tipAmount = h('input', { type: 'number', min: 0, step: '0.01', placeholder: 'Tip amount (card / transfer only)', value: S.tipAmount, style: 'width:200px',
@@ -223,7 +227,7 @@ async function detail(root, id) {
       }
       drawSplit();
       completeCard = h('section', { class: 'card' }, h('h3', {}, 'Complete the job card'),
-        h('ul', { class: 'checks' }, checks.map(([ok, t]) => h('li', { class: ok ? 'ok' : 'no' }, `${ok ? '✓' : '○'} ${t}`))),
+        h('ul', { class: 'checks' }, checks.map(([ok, t], i) => h('li', { class: ok ? 'ok' : 'no' }, `${ok ? '✓' : '○'} ${t} `, i === 0 && !ok ? markDone : null))),
         field('Invoice number', inv),
         h('div', { class: 'field' }, h('span', {}, 'Tip (optional)'), h('div', { class: 'row gap wrap' }, tipMethod, tipAmount)), splitBox,
         h('p', { class: 'hint' }, 'Cash tips handed straight to the technician are not recorded.'),

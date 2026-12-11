@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js?v=202612111824';
+import { CONFIG } from './config.js?v=202612111831';
 
 // Tiny DOM builder. Text is always inserted as text nodes (never innerHTML),
 // so customer names and notes can't inject markup.
