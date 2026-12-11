@@ -35,7 +35,7 @@ const REPORTS = [
     const tot = x => ({ sales: sum(x.jobs, j => j.total), jobs: x.jobs.length, disc: sum(x.jobs, j => j.discount) });
     const c = tot(d), q = p ? tot(p) : null, avg = c.jobs ? c.sales / c.jobs : 0, pavg = q && q.jobs ? q.sales / q.jobs : null;
     const rows = [...group(d.jobs, j => j.day)].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([day, js]) => [day, js.length, sum(js, j => num(j.subtotal) - num(j.discount)), sum(js, j => j.vat), sum(js, j => j.discount), sum(js, j => j.total)]);
-    return { kpis: [kpiM('Sales incl. VAT', c.sales, q?.sales), kpiN('Job cards', c.jobs, q?.jobs), kpiM('Average per job card', avg, pavg), { ...kpiM('Discounts given', c.disc, q?.disc), v: money(c.disc) + (c.sales ? ` (${pct(c.disc, sum(d.jobs, j => j.subtotal)).toFixed(1)}%)` : ''), neutral: true }],
+    return { kpis: [kpiM('Sales incl. VAT', c.sales, q?.sales), kpiN('Job cards', c.jobs, q?.jobs), kpiM('Average per job card', avg, pavg), { ...kpiM('Discounts given' + (c.sales ? ` (${pct(c.disc, sum(d.jobs, j => j.subtotal)).toFixed(1)}% of sales)` : ''), c.disc, q?.disc), neutral: true }],
       tables: [{ title: 'Sales by day', cols: [['Day', 'd'], ['Job cards', 'n'], ['Sales (excl. VAT)', 'm'], ['VAT', 'm'], ['Discounts', 'm'], ['Total', 'm']], rows, bar: 5,
         foot: ['Total', c.jobs, sum(d.jobs, j => num(j.subtotal) - num(j.discount)), sum(d.jobs, j => j.vat), c.disc, c.sales] }],
       note: 'Completed job cards only, counted on the day they were completed. Sales (excl. VAT) is after discounts.' };
