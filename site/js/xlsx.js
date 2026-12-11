@@ -1,5 +1,5 @@
 // Excel workbooks with real tables (filters, frozen header, number formats, totals). Built in the browser with ExcelJS (loaded on first use).
-import { salonName } from './store.js?v=202612112228';
+import { salonName } from './store.js?v=202612112249';
 
 const LIB = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
 let libPromise = null;
@@ -102,4 +102,19 @@ export async function downloadXlsx(spec) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
   a.download = String(spec.fileName || 'report').replace(/[&#'"\\/:*?<>|]/g, '') + '.xlsx';
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+// Reads the first sheet (or the one called `sheetName`) of an uploaded .xlsx into rows of plain values.
+export async function readXlsx(file, sheetName) {
+  const X = await loadLib();
+  const wb = new X.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
+  const ws = (sheetName && wb.getWorksheet(sheetName)) || wb.worksheets[0];
+  if (!ws) throw new Error('The file has no sheets');
+  const plain = v => {
+    if (v && typeof v === 'object') { if ('result' in v) return plain(v.result); if (v.richText) return v.richText.map(x => x.text).join(''); if ('text' in v) return v.text; if (v instanceof Date) return v.toISOString().slice(0, 10); }
+    return v ?? '';
+  };
+  const out = [];
+  ws.eachRow({ includeEmpty: false }, row => { const a = Array.from({ length: row.cellCount }, (_, i) => plain(row.getCell(i + 1).value)); a.rn = row.number; out.push(a); });
+  return out;
 }

@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612112228';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612112228';
+import { CONFIG } from './config.js?v=202612112249';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612112249';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -18,6 +18,14 @@ const ok = ({ data, error }) => { if (error) throw error; return data; };
 export const isFrontDesk = () => ['reception', 'manager'].includes(state.profile?.role);
 export const techName = id => state.technicians.find(t => t.id === id)?.name || '—';
 export const salonName = () => state.settings?.salon_name || CONFIG.SALON_NAME;
+// the logo uploaded in Setup → Salon settings (stored with the settings); falls back to the file named in config.js
+export const logoUrl = () => state.settings?.logo || CONFIG.LOGO_URL || '';
+export function applyLogo() {
+  const box = document.querySelector('.logo'); if (!box) return;
+  const u = logoUrl(); box.textContent = '';
+  if (u) { const i = document.createElement('img'); i.src = u; i.alt = `${salonName()} logo`; box.append(i); }
+  else { const s = document.createElement('span'); s.className = 'logo-ph'; s.title = 'Logo placeholder'; s.textContent = 'LOGO'; box.append(s); }
+}
 
 // ---- auth -----------------------------------------------------------------
 export async function signIn(email, password) {

@@ -1,8 +1,8 @@
-import { CONFIG } from './config.js?v=202612112228';
-const BUILD = '202612112228'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce, openModal } from './ui.js?v=202612112228';
-import { icon } from './icons.js?v=202612112228';
-import { todayKey, weekdayOf } from './logic.js?v=202612112228';
+import { CONFIG } from './config.js?v=202612112249';
+const BUILD = '202612112249'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce, openModal } from './ui.js?v=202612112249';
+import { icon } from './icons.js?v=202612112249';
+import { todayKey, weekdayOf } from './logic.js?v=202612112249';
 
 const ROUTES = {
   dashboard: { label: 'Dashboard',   icon: 'dashboard', roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },
@@ -98,7 +98,7 @@ function buildShell() {
   // header: logo (placeholder until a logo file is set in config.js) on the left, who is signed in on the right
   const name = store.salonName();
   const logo = h('div', { class: 'logo' });
-  if (CONFIG.LOGO_URL) logo.append(h('img', { src: CONFIG.LOGO_URL, alt: `${name} logo` }));
+  if (store.logoUrl()) logo.append(h('img', { src: store.logoUrl(), alt: `${name} logo` }));
   else logo.append(h('span', { class: 'logo-ph', title: 'Logo placeholder' }, 'LOGO'));
   const display = profile.full_name || store.state.user.email;
   const initials = display.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();

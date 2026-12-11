@@ -1,8 +1,10 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
-  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin } from '../store.js?v=202612112228';
-import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612112228';
-import { WEEKDAYS, todayKey } from '../logic.js?v=202612112228';
+  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin, applyLogo } from '../store.js?v=202612112249';
+import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612112249';
+import { WEEKDAYS, todayKey } from '../logic.js?v=202612112249';
+import { downloadXlsx, readXlsx } from '../xlsx.js?v=202612112249';
+import { parseServiceRows, SVC_COLS } from '../svcimport.js?v=202612112249';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));
@@ -11,9 +13,9 @@ const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));
 export async function mount(root) {
   const canEdit = state.profile.role === 'manager';
   const S = { tab: 'services', rules: [], targets: [], logins: [] };
-  const tabs = h('div', { class: 'range', role: 'tablist' });
+  const tabs = h('div', { class: 'pill-groups', role: 'tablist' });
   const body = h('div', { class: 'stack' });
-  const TABS = [['services', 'Services'], ['combos', 'Combos'], ['team', 'Technicians'], ['targets', 'Targets'], ['areas', 'Home areas'], ['salon', 'Salon']];
+  const GROUPS = [['Menu', [['services', 'Services'], ['combos', 'Combos'], ['team', 'Technicians'], ['targets', 'Targets'], ['areas', 'Home areas']]], ['Salon', [['salon', 'Salon settings'], ['lists', 'Lists & options']]]];
 
   async function refresh() { await loadReference(); [S.rules, S.targets, S.logins] = await Promise.all([fetchCommissionRules().catch(() => []), fetchSalonTargets().catch(() => []), fetchStaff().catch(() => [])]); draw(); }
   const guard = async (fn, msg) => { try { await fn(); if (msg) toast(msg, 'success'); await refresh(); return true; } catch (e) { toast(errMsg(e), 'error'); return false; } };
@@ -54,6 +56,26 @@ export async function mount(root) {
       }, 'Service saved');
     });
   }
+  async function exportServices() {
+    try {
+      await downloadXlsx({ fileName: `Services ${todayKey()}`, title: 'Service list', subtitle: 'Edit the rows, add new ones at the bottom, then use Import Excel. The Code column identifies a service.', summary: false,
+        tables: [{ sheet: 'Services', title: 'Service list', cols: [['Code', '', 14], ['Service', '', 34], ['Category', '', 18], ['Minutes', 'n'], ['Salon price (IS)', 'm'], ['Home price (HS)', 'm'], ['Price type', '', 14], ['Active', '', 10]],
+          rows: state.services.map(x => [x.code, x.name, x.category, x.duration_mins, x.price_is, x.price_hs, x.price_type === 'from' ? 'From' : 'Fixed', x.active ? 'Yes' : 'No']) }] });
+    } catch (e) { toast(errMsg(e), 'error'); }
+  }
+  async function importServices(file) {
+    let items;
+    try { items = parseServiceRows(await readXlsx(file, 'Services'), state.services); } catch (e) { toast(errMsg(e), 'error'); return; }
+    const n = st => items.filter(i => i.status === st).length, todo = items.filter(i => i.status === 'new' || i.status === 'changed');
+    const lab = { new: 'New', changed: 'Changed', same: 'No change', error: 'Problem' };
+    const rows = items.filter(i => i.status !== 'same').map(i => h('tr', { class: i.status === 'error' ? 'error' : '' }, h('td', {}, String(i.line)), h('td', {}, h('span', { class: `pill ${i.status === 'error' ? 'warn' : i.status === 'new' ? 'ok' : ''}` }, lab[i.status])),
+      h('td', {}, i.row.code), h('td', {}, i.row.name), h('td', {}, i.status === 'error' ? i.errors.join('; ') : i.status === 'changed' ? `Changes: ${i.changes.join(', ')}` : 'Will be added (no technician assigned yet)')));
+    openModal('Import services', h('div', { class: 'stack' },
+      h('p', {}, `${n('new')} new · ${n('changed')} changed · ${n('same')} unchanged${n('error') ? ` · ${n('error')} with problems (skipped)` : ''}`),
+      rows.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' }, h('thead', {}, h('tr', {}, ['Row', '', 'Code', 'Service', 'What happens'].map(t => h('th', {}, t)))), h('tbody', {}, rows))) : h('p', { class: 'hint' }, 'Nothing to change.'),
+      h('p', { class: 'hint' }, 'Services missing from the file are left as they are. New services need a technician assigned afterwards (Technicians → Services).')),
+      todo.length ? [{ label: `Apply ${todo.length} change${todo.length === 1 ? '' : 's'}`, class: 'primary', onClick: async close => { if (await guard(async () => { for (const i of todo) await saveService(i.row); }, `${todo.length} service${todo.length === 1 ? '' : 's'} saved`)) close(); } }] : []);
+  }
   let svcCat = 'All', svcTerm = '';
   function servicesTab() {
     const cats = categoriesOf(state.services);
@@ -69,9 +91,11 @@ export async function mount(root) {
         h('td', {}, state.technicians.filter(t2 => state.techServices.get(t2.id)?.has(s.id)).map(t2 => t2.name).join(', ') || h('span', { class: 'error' }, 'nobody')), h('td', {}, canEdit ? h('button', { class: 'btn small', type: 'button', onclick: () => serviceDialog(s) }, 'Edit') : null)));
       setKids(body, h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' }, h('thead', {}, h('tr', {}, ['Code', 'Service', 'Category', 'Min', 'IS price', 'HS price', 'Done by', ''].map((t2, i) => h('th', { class: i === 3 || i === 4 || i === 5 ? 'num' : '' }, t2)))), h('tbody', {}, rows.length ? rows : h('tr', {}, h('td', { colspan: 8, class: 'muted' }, 'No services here.'))))));
     };
+    const fileIn = h('input', { type: 'file', accept: '.xlsx', hidden: true, onchange: () => { const f = fileIn.files[0]; fileIn.value = ''; if (f) importServices(f); } });
     const search = h('input', { type: 'search', placeholder: 'Search services…', 'aria-label': 'Search services', value: svcTerm, oninput: e => { svcTerm = e.target.value; draw(); } });
     draw();
-    return h('section', { class: 'card' }, h('div', { class: 'row gap spread' }, h('h3', {}, `Services (${state.services.length})`), addBtn('+ New service', () => serviceDialog())),
+    return h('section', { class: 'card' }, h('div', { class: 'row gap spread wrap' }, h('h3', {}, `Services (${state.services.length})`), h('div', { class: 'row gap wrap' }, h('button', { class: 'btn small', type: 'button', onclick: exportServices }, 'Export Excel'), canEdit ? h('button', { class: 'btn small', type: 'button', onclick: () => fileIn.click() }, 'Import Excel') : null, addBtn('+ New service', () => serviceDialog()))),
+      fileIn,
       search, chips, body);
   }
 
@@ -215,6 +239,52 @@ export async function mount(root) {
         h('tbody', {}, state.areas.map(a => h('tr', { class: a.active ? '' : 'muted' }, h('td', {}, a.name, a.active ? null : h('span', { class: 'pill' }, 'inactive')), h('td', { class: 'num' }, `${a.travel_mins} min`), h('td', {}, canEdit ? h('button', { class: 'btn small', type: 'button', onclick: () => areaDialog(a) }, 'Edit') : null))))));
   }
 
+  // ---------------- logo ----------------
+  function logoBox() {
+    const cur = state.settings.logo;
+    const pick = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => { const f = pick.files[0]; pick.value = ''; if (f) shrink(f); } });
+    function shrink(file) {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = async () => {
+        URL.revokeObjectURL(url);
+        const k = Math.min(1, 400 / img.width, 160 / img.height), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        await guard(() => saveSettings({ logo: c.toDataURL('image/png') }), 'Logo saved'); applyLogo();
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); toast('That file is not a picture', 'error'); };
+      img.src = url;
+    }
+    return h('div', { class: 'logo-set' }, h('div', { class: 'logo-prev' }, cur ? h('img', { src: cur, alt: 'Current logo' }) : h('span', { class: 'muted' }, 'No logo yet')),
+      h('div', { class: 'stack' }, h('strong', {}, 'Logo'), h('small', { class: 'muted' }, 'Shown in the header and on printed reports. A PNG with a transparent background looks best.'),
+        canEdit ? h('div', { class: 'row gap wrap' }, h('button', { class: 'btn small', type: 'button', onclick: () => pick.click() }, cur ? 'Replace logo' : 'Upload logo'),
+          cur ? h('button', { class: 'btn small danger-ghost', type: 'button', onclick: async () => { if (await confirmDialog('Remove the logo?', 'Remove', true)) { await guard(() => saveSettings({ logo: null }), 'Logo removed'); applyLogo(); } } }, 'Remove') : null, pick) : null));
+  }
+
+  // ---------------- lists & options ----------------
+  function listCard(title, hint, key, { locked = [], noun = 'item', min = 0 } = {}) {
+    const items = state.settings[key] || [];
+    const save = list => guard(() => saveSettings({ [key]: list }), 'Saved');
+    const input = h('input', { type: 'text', maxlength: 40, placeholder: `New ${noun}…`, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); add(); } } });
+    const add = async () => {
+      const v = input.value.trim(); if (!v) return;
+      if (items.some(x => x.toLowerCase() === v.toLowerCase())) { toast('That is already in the list', 'error'); return; }
+      await save([...items, v]);
+    };
+    return h('section', { class: 'card' }, h('h3', {}, title), h('p', { class: 'hint' }, hint),
+      h('div', { class: 'pill-row' }, items.length ? items.map(x => h('span', { class: `tag${locked.includes(x) ? ' lock' : ''}` }, x, locked.includes(x) ? h('span', { title: 'Needed by the reports', 'aria-label': 'Always kept' }, '🔒')
+        : canEdit ? h('button', { class: 'tag-x', type: 'button', 'aria-label': `Remove ${x}`, onclick: async () => {
+            if (items.length <= min) { toast(`Keep at least ${min}`, 'error'); return; }
+            if (await confirmDialog(`Remove “${x}” from the list? Old records keep their wording.`, 'Remove', true)) await save(items.filter(y => y !== x));
+          } }, '×') : null)) : h('span', { class: 'muted' }, 'Nothing yet')),
+      canEdit ? h('div', { class: 'row gap wrap', style: 'margin-top:.75rem' }, h('div', { style: 'flex:0 1 300px;min-width:180px' }, input), h('button', { class: 'btn small primary', type: 'button', onclick: add }, 'Add')) : null);
+  }
+  function listsTab() {
+    return h('div', { class: 'stack' },
+      listCard('Payment methods', 'Offered when taking a payment, a refund or a tip. Cash and Card are always kept because the reports and the daily close use them. Cash is never offered for tips.', 'payment_methods', { locked: ['Cash', 'Card'], noun: 'method' }),
+      listCard('Cancellation and no-show reasons', 'Chosen when a booking is cancelled or marked as a no-show, and shown in the No-shows & cancellations report.', 'cancel_reasons', { noun: 'reason', min: 1 }),
+      listCard('Discount reasons', 'Chosen when a discount is requested (the manager approves it).', 'discount_reasons', { noun: 'reason', min: 1 }));
+  }
+
   // ---------------- salon ----------------
   function salonTab() {
     const s = state.settings, closed = new Set(s.closed_weekdays || []);
@@ -224,30 +294,27 @@ export async function mount(root) {
       late: h('input', { type: 'number', min: 0, max: 48, value: s.late_change_hours }), backup: h('select', {}, WEEKDAYS.map((d, i) => h('option', { value: i, selected: i === s.backup_weekday }, d))),
       afterDisc: h('input', { type: 'checkbox', checked: !!s.commission_after_discount }),
       extras: h('select', {}, h('option', { value: 'confirm', selected: s.extras_need_confirmation !== false }, 'Reception must confirm each one (recommended)'), h('option', { value: 'now', selected: s.extras_need_confirmation === false }, 'Count immediately; reception reviews and can reject')),
-      dreasons: h('textarea', { rows: 5 }, (s.discount_reasons || []).join('\n')), preasons: h('textarea', { rows: 5 }, (s.price_reasons || []).join('\n')) };
-    f.dreasons.value = (s.discount_reasons || []).join('\n'); f.preasons.value = (s.price_reasons || []).join('\n');
-    const lines = el => el.value.split('\n').map(x => x.trim()).filter(Boolean);
-    return h('section', { class: 'card' }, h('h3', {}, 'Salon settings'),
+    };
+    return h('section', { class: 'card' }, h('h3', {}, 'Salon settings'), logoBox(),
       h('div', { class: 'grid3' }, field('Salon name', f.name), field('Tax registration no. (TRN)', f.trn), field('VAT %', f.vat), field('Opens', f.open), field('Closes', f.close), field('Booking time step', f.slot),
         field('Cleaning buffer between clients (min)', f.buffer), field('Maximum discount (% of subtotal)', f.cap), field('Flag changes within (hours of the start)', f.late), field('Weekly backup reminder on', f.backup)),
       field('Closed days', dayChecks(closed, (i, on) => (on ? closed.add(i) : closed.delete(i)))),
       field('Extra services reported by technicians', f.extras),
       h('p', { class: 'hint' }, 'Reception can always add extras themselves. This only decides what happens when a technician adds one.'),
       h('label', { class: 'check' }, f.afterDisc, ' Calculate commission after discounts (off = on the price before the discount)'),
-      h('div', { class: 'grid2' }, field('Discount reasons (one per line)', f.dreasons), field('Price-change reasons (one per line)', f.preasons)),
       canEdit ? h('button', { class: 'btn primary', type: 'button', onclick: () => {
         if (f.open.value >= f.close.value) { toast('Closing time must be after opening time', 'error'); return; }
         guard(() => saveSettings({ salon_name: f.name.value.trim() || 'Salon', trn: f.trn.value.trim() || null, open_time: f.open.value, close_time: f.close.value, slot_minutes: num(f.slot, 30), buffer_minutes: Math.max(0, num(f.buffer)),
           vat_rate: Math.max(0, num(f.vat)) / 100, discount_cap: Math.min(1, Math.max(0, num(f.cap)) / 100), late_change_hours: Math.max(0, num(f.late)), backup_weekday: num(f.backup), closed_weekdays: [...closed],
-          commission_after_discount: f.afterDisc.checked, extras_need_confirmation: f.extras.value !== 'now', discount_reasons: lines(f.dreasons), price_reasons: lines(f.preasons) }), 'Settings saved');
+          commission_after_discount: f.afterDisc.checked, extras_need_confirmation: f.extras.value !== 'now' }), 'Settings saved');
       } }, 'Save settings') : null);
   }
 
   function draw() {
-    tabs.replaceChildren(...TABS.map(([k, l]) => h('button', { class: `seg${S.tab === k ? ' active' : ''}`, type: 'button', role: 'tab', onclick: () => { S.tab = k; draw(); } }, l)));
-    setKids(body, !canEdit ? h('p', { class: 'hint' }, 'View only — the manager changes these.') : null, { services: servicesTab, combos: combosTab, team: teamTab, targets: targetsTab, areas: areasTab, salon: salonTab }[S.tab]());
+    tabs.replaceChildren(...GROUPS.map(([g, ts]) => h('div', { class: 'pill-group' }, h('span', { class: 'pill-group-lbl' }, g), h('div', { class: 'pill-row' }, ts.map(([k, l]) => h('button', { class: `seg${S.tab === k ? ' active' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(S.tab === k), onclick: () => { S.tab = k; draw(); } }, l))))));
+    setKids(body, !canEdit ? h('p', { class: 'hint' }, 'View only — the manager changes these.') : null, { services: servicesTab, combos: combosTab, team: teamTab, targets: targetsTab, areas: areasTab, salon: salonTab, lists: listsTab }[S.tab]());
   }
-  root.replaceChildren(h('h2', { class: 'view-title' }, 'Setup'), h('div', { class: 'no-print', style: 'overflow-x:auto' }, tabs), body);
+  root.replaceChildren(h('h2', { class: 'view-title' }, 'Setup'), tabs, body);
   await refresh();
   return {};
 }

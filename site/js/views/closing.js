@@ -1,8 +1,8 @@
-import { state, daySummary, closeDay, reopenDay, fetchClose, salonName } from '../store.js?v=202612112228';
-import { h, toast, errMsg, money, confirmDialog } from '../ui.js?v=202612112228';
-import { downloadXlsx } from '../xlsx.js?v=202612112228';
-import { CONFIG } from '../config.js?v=202612112228';
-import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612112228';
+import { state, daySummary, closeDay, reopenDay, fetchClose, salonName, logoUrl } from '../store.js?v=202612112249';
+import { h, toast, errMsg, money, confirmDialog } from '../ui.js?v=202612112249';
+import { downloadXlsx } from '../xlsx.js?v=202612112249';
+import { CONFIG } from '../config.js?v=202612112249';
+import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612112249';
 
 const num = v => Number(v || 0);
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
@@ -67,7 +67,7 @@ export async function mount(root, { arg } = {}) {
     const kp = (l, v) => h('div', {}, h('span', {}, l), h('strong', {}, v));
     const body = h('div', { class: 'rp-body' },
       h('div', { class: 'rp-hd' },
-        h('div', { class: 'rp-brand' }, CONFIG.LOGO_URL ? h('img', { src: CONFIG.LOGO_URL, alt: '' }) : null, h('div', {}, h('div', { class: 'rp-nm' }, salonName()), h('div', { class: 'rp-sub' }, 'Abu Dhabi · United Arab Emirates'))),
+        h('div', { class: 'rp-brand' }, logoUrl() ? h('img', { src: logoUrl(), alt: '' }) : null, h('div', {}, h('div', { class: 'rp-nm' }, salonName()), h('div', { class: 'rp-sub' }, 'Abu Dhabi · United Arab Emirates'))),
         h('div', { class: 'rp-rt' }, h('div', { class: 'rp-tt' }, 'Daily Close Report'), h('div', {}, fmtDayLong(S.day)))),
       h('div', { class: 'rp-st' }, h('span', {}, 'Status: ', h('span', { class: 'rp-badge' }, status), S.closed && S.closed.note ? ` · ${S.closed.note}` : ''), h('span', {}, 'Generated ', h('b', {}, stamp))),
       h('div', { class: 'rp-kp' }, kp('Sales incl. VAT', `AED ${f2(sales)}`), kp('Sales before VAT', `AED ${f2(net)}`), kp('VAT', `AED ${f2(vat)}`), kp('Job cards', String(s.jobs.length))),

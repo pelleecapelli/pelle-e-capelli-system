@@ -1,10 +1,10 @@
 import {
   state, fetchBookings, fetchJobCard, searchBookings, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund,
-} from '../store.js?v=202612112228';
-import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612112228';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612112228';
-import { pickService } from '../picker.js?v=202612112228';
+} from '../store.js?v=202612112249';
+import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612112249';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612112249';
+import { pickService } from '../picker.js?v=202612112249';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -67,7 +67,8 @@ async function detail(root, id) {
   const front = ['reception', 'manager'].includes(state.profile.role);
   const isManager = state.profile.role === 'manager';
   const field = (label, el) => h('label', { class: 'field' }, h('span', {}, label), el);
-  const PAY_METHODS = ['Cash', 'Card', 'Bank transfer', 'Other'];
+  const payMethods = () => state.settings.payment_methods?.length ? state.settings.payment_methods : ['Cash', 'Card', 'Bank transfer', 'Other'];
+  const tipMethods = () => payMethods().filter(m => m !== 'Cash');
   const S = { invoice: '', tipMethod: 'Card', tipAmount: '', splitOpen: false, split: {} };
 
   async function load() {
@@ -79,7 +80,7 @@ async function detail(root, id) {
   function priceDialog(l) {
     const qty = l.qty > 1 ? ` (per unit, ×${l.qty})` : '';
     const price = h('input', { type: 'number', min: l.list_price, step: '0.01', value: l.price });
-    const reason = h('select', {}, h('option', { value: '' }, 'Reason for the change…'), ...(state.settings.price_reasons || []).map(r => h('option', { value: r, selected: r === l.price_reason }, r)));
+    const reason = h('input', { type: 'text', maxlength: 80, placeholder: 'Reason, e.g. longer hair (needed if above the starting price)', value: l.price_reason || '' });
     asPrompt(`Final price — ${l.name}`, h('div', { class: 'stack' },
       h('p', { class: 'muted' }, `Starting price ${money(l.list_price)}${qty}. The final price cannot be lower. Leave it as it is if the customer pays the starting price.`),
       h('label', {}, 'Final price (AED)', price), h('label', {}, 'Reason', reason)),
@@ -92,11 +93,13 @@ async function detail(root, id) {
   }
 
   function cancelBookingDialog(b, status) {
-    const reason = h('input', { type: 'text', placeholder: status === 'Cancelled' ? 'Reason (required)' : 'Optional note' });
-    asPrompt(status === 'Cancelled' ? 'Cancel booking' : 'Mark as no-show', h('div', { class: 'stack' }, h('p', {}, `${b.customer_name} · ${fmtDateTime(b.start_at)}`), reason),
+    const list = state.settings.cancel_reasons?.length ? state.settings.cancel_reasons : ['Customer cancelled', 'No answer', 'Other'];
+    const why = h('select', {}, h('option', { value: '' }, 'Choose a reason…'), ...list.map(r => h('option', { value: r }, r)));
+    const note = h('input', { type: 'text', placeholder: 'Extra note (optional)' });
+    asPrompt(status === 'Cancelled' ? 'Cancel booking' : 'Mark as no-show', h('div', { class: 'stack' }, h('p', {}, `${b.customer_name} · ${fmtDateTime(b.start_at)}`), field('Reason', why), note),
       status === 'Cancelled' ? 'Cancel booking' : 'Mark no-show', async () => {
-        if (status === 'Cancelled' && !reason.value.trim()) throw new Error('Give a reason');
-        await setStatus(b.id, status, reason.value.trim() || null); toast(`Booking ${status.toLowerCase()}`, 'success'); load();
+        if (!why.value) throw new Error('Choose a reason');
+        await setStatus(b.id, status, why.value + (note.value.trim() ? ` — ${note.value.trim()}` : '')); toast(`Booking ${status.toLowerCase()}`, 'success'); load();
       }, 'danger');
   }
 
@@ -145,7 +148,7 @@ async function detail(root, id) {
   }
 
   function paymentDialog(b, due) {
-    const method = h('select', {}, PAY_METHODS.map(m => h('option', { value: m }, m)));
+    const method = h('select', {}, payMethods().map(m => h('option', { value: m }, m)));
     const amount = h('input', { type: 'number', step: '0.01', min: 0, value: due > 0 ? due.toFixed(2) : '' });
     const ref = h('input', { type: 'text', placeholder: 'Reference / last 4 digits / transfer ID' });
     asPrompt('Add payment', h('div', { class: 'stack' }, field('Method', method), field('Amount', amount), field('Reference', ref)), 'Add payment', async () => {
@@ -155,7 +158,7 @@ async function detail(root, id) {
 
   function refundDialog(b, refundable) {
     const amount = h('input', { type: 'number', step: '0.01', min: 0, value: refundable.toFixed(2) });
-    const method = h('select', {}, PAY_METHODS.map(m => h('option', { value: m }, m)));
+    const method = h('select', {}, payMethods().map(m => h('option', { value: m }, m)));
     const reason = h('input', { type: 'text', placeholder: 'Reason (required)' });
     const tip = h('input', { type: 'checkbox' });
     asPrompt('Request refund', h('div', { class: 'stack' }, field('Amount', amount), field('Refund by', method), reason,
@@ -255,7 +258,7 @@ async function detail(root, id) {
         if (await confirmDialog('The technician has not marked this service as done. Mark it done on their behalf? This is recorded in the log.', 'Mark as done')) act(() => setStatus(b.id, 'Service Done'), 'Marked as done');
       }) : null;
       const inv = h('input', { type: 'text', placeholder: 'Invoice no. from the invoicing system (optional)', value: S.invoice, oninput: () => { S.invoice = inv.value; } });
-      const tipMethod = h('select', { onchange: () => { S.tipMethod = tipMethod.value; } }, ['Card', 'Bank transfer', 'Other'].map(m => h('option', { value: m, selected: m === S.tipMethod }, m)));
+      const tipMethod = h('select', { onchange: () => { S.tipMethod = tipMethod.value; } }, tipMethods().map(m => h('option', { value: m, selected: m === S.tipMethod }, m)));
       const tipAmount = h('input', { type: 'number', min: 0, step: '0.01', placeholder: 'Tip amount (card / transfer only)', value: S.tipAmount, style: 'width:200px',
         oninput: () => { S.tipAmount = tipAmount.value; drawSplit(); } });
       const splitBox = h('div', { class: 'stack' });

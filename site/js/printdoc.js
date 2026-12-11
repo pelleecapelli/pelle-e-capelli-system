@@ -1,7 +1,7 @@
 // Shared A4 landscape report layout (letterhead, key figures, tables, sign-off) used by the Reports page.
-import { h } from './ui.js?v=202612112228';
-import { CONFIG } from './config.js?v=202612112228';
-import { salonName } from './store.js?v=202612112228';
+import { h } from './ui.js?v=202612112249';
+import { CONFIG } from './config.js?v=202612112249';
+import { salonName, logoUrl } from './store.js?v=202612112249';
 
 export function printDoc({ title, subtitle, kpis = [], sections = [], note = '', fileName, signoff = false }) {
   const pr = document.getElementById('print-root');
@@ -29,7 +29,7 @@ export function printDoc({ title, subtitle, kpis = [], sections = [], note = '',
   };
   const body = h('div', { class: 'rp-body' },
     h('div', { class: 'rp-hd' },
-      h('div', { class: 'rp-brand' }, CONFIG.LOGO_URL ? h('img', { src: CONFIG.LOGO_URL, alt: '' }) : null, h('div', {}, h('div', { class: 'rp-nm' }, salonName()), h('div', { class: 'rp-sub' }, 'Abu Dhabi · United Arab Emirates'))),
+      h('div', { class: 'rp-brand' }, logoUrl() ? h('img', { src: logoUrl(), alt: '' }) : null, h('div', {}, h('div', { class: 'rp-nm' }, salonName()), h('div', { class: 'rp-sub' }, 'Abu Dhabi · United Arab Emirates'))),
       h('div', { class: 'rp-rt' }, h('div', { class: 'rp-tt' }, title), h('div', {}, subtitle))),
     h('div', { class: 'rp-st' }, h('span', {}, ''), h('span', {}, 'Generated ', h('b', {}, stamp))),
     kpis.length ? h('div', { class: 'rp-kp', style: `grid-template-columns:repeat(${Math.min(kpis.length, 4)},1fr)` }, kpis.map(k => h('div', {}, h('span', {}, k.l), h('strong', {}, k.v)))) : null,

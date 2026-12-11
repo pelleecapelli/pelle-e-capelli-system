@@ -1,7 +1,7 @@
-import { state, listCustomers, updateCustomer, fetchCustomerBookings, techName } from '../store.js?v=202612112228';
-import { downloadXlsx } from '../xlsx.js?v=202612112228';
-import { h, toast, errMsg, money, debounce, openModal, statusBadge, setKids, flagBanner } from '../ui.js?v=202612112228';
-import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612112228';
+import { state, listCustomers, updateCustomer, fetchCustomerBookings, techName } from '../store.js?v=202612112249';
+import { downloadXlsx } from '../xlsx.js?v=202612112249';
+import { h, toast, errMsg, money, debounce, openModal, statusBadge, setKids, flagBanner } from '../ui.js?v=202612112249';
+import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612112249';
 
 export async function mount(root) {
   const S = { all: [], term: '', sort: 'recent', filter: 'All' };
@@ -127,7 +127,7 @@ export async function mount(root) {
       h('h2', { class: 'view-title' }, 'Customers'),
       h('button', { class: 'btn', onclick: async () => { try { const list = filtered(); await downloadXlsx({ fileName: `Customers ${dateKey(new Date())}`, title: 'Customers', subtitle: `${list.length} customer${list.length === 1 ? '' : 's'} · ${dateKey(new Date())}`, summary: false, tables: [{ sheet: 'Customers', title: 'Customers',
         cols: [['Name', '', 24], ['Phone'], ['Email', '', 26], ['Notes', '', 30], ['Visits', 'n'], ['Services requested', 'n'], ['Services rendered', 'n'], ['Total spent (AED)', 'm'], ['First visit', 'd'], ['Last visit', 'd'], ['Blacklisted'], ['Blacklist reason', '', 30]],
-        rows: list.map(c => [c.name, c.phone, c.email, c.notes, c.stats.visits || 0, c.stats.services_requested || 0, c.stats.services_rendered || 0, c.stats.total_spent || 0, c.stats.first_visit || '', c.stats.last_visit || '', c.blacklisted ? 'Yes' : '', c.blacklist_reason || '']) }] }); } catch (e) { toast(errMsg(e), 'error'); } } }, 'Export Excel')),
+        rows: list.map(c => [c.name, c.phone, c.email, c.notes, c.stats.visits || 0, c.stats.services_requested || 0, c.stats.services_rendered || 0, c.stats.total_spent || 0, c.stats.first_visit || '', c.stats.last_visit || '', c.blacklisted ? 'Yes' : '', c.blacklist_reason || '']) }] }); } catch (e) { toast(errMsg(e), 'error'); } } }, 'Download Excel')),
     kpiBox, h('div', { class: 'row gap wrap' }, search, sort, count), chipBox,
     tableBox);
   await load();
