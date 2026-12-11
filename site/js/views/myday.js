@@ -1,7 +1,7 @@
-import { state, fetchBookings, setStatus, techName, addLine, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612112142';
-import { pickService } from '../picker.js?v=202612112142';
-import { h, toast, errMsg, openModal, confirmDialog, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612112142';
-import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612112142';
+import { state, fetchBookings, setStatus, techName, addLine, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612112146';
+import { pickService } from '../picker.js?v=202612112146';
+import { h, toast, errMsg, openModal, confirmDialog, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612112146';
+import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612112146';
 
 // "Service done": an optional note to reception first (e.g. which extras were done, or the price when it is not fixed)
 function finishDialog(b, onDone) {

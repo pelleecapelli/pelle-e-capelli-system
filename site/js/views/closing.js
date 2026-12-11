@@ -1,7 +1,7 @@
-import { state, daySummary, closeDay, reopenDay, fetchClose, salonName } from '../store.js?v=202612112142';
-import { h, toast, errMsg, money, confirmDialog, downloadCSV } from '../ui.js?v=202612112142';
-import { CONFIG } from '../config.js?v=202612112142';
-import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612112142';
+import { state, daySummary, closeDay, reopenDay, fetchClose, salonName } from '../store.js?v=202612112146';
+import { h, toast, errMsg, money, confirmDialog, downloadCSV } from '../ui.js?v=202612112146';
+import { CONFIG } from '../config.js?v=202612112146';
+import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612112146';
 
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 const tipsOf = j => (Array.isArray(j.tips) ? j.tips : []);
@@ -57,7 +57,6 @@ export async function mount(root, { arg } = {}) {
     const tipCell = j => lines(tipsOf(j).map(t => `${t.technician} ${f2(t.amount)}`));
     const kp = (l, v) => h('div', {}, h('span', {}, l), h('strong', {}, v));
     pr.replaceChildren(h('div', { class: 'rp' },
-      h('style', {}, `@page rp { @bottom-left { content: "${foot}"; } }`),
       h('div', { class: 'rp-hd' },
         h('div', { class: 'rp-brand' }, CONFIG.LOGO_URL ? h('img', { src: CONFIG.LOGO_URL, alt: '' }) : null, h('div', {}, h('div', { class: 'rp-nm' }, salonName()), h('div', { class: 'rp-sub' }, 'Abu Dhabi · United Arab Emirates'))),
         h('div', { class: 'rp-rt' }, h('div', { class: 'rp-tt' }, 'Daily Close Report'), h('div', {}, fmtDayLong(S.day)))),
@@ -78,6 +77,11 @@ export async function mount(root, { arg } = {}) {
         s.reception.length ? [h('h3', {}, 'Reception share'), tbl(['Name', 'Salon revenue', 'Daily target', 'Share'], s.reception.map(r => tr([r.name, f2(r.salon_revenue), money(r.target, 0).replace('AED', '').trim(), f2(r.bonus)])))] : null,
         h('div', { class: 'rp-sg' }, h('div', {}, 'Prepared by'), h('div', {}, 'Reviewed by (Manager)'), h('div', {}, 'Approved by (Owner)')),
         h('p', { class: 'rp-note' }, 'All amounts in AED. Tips are not sales and are excluded from the totals above.'))));
+    // Page setup is global in print, so add it just for this print and remove it afterwards (the invoice keeps its own).
+    const pageCss = document.createElement('style');
+    pageCss.textContent = `@page { size: A4 landscape; margin: 14mm 16mm 16mm; @bottom-left { content: "${foot}"; font: 7.5pt Arial, sans-serif; color: #8a91a3; } @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7.5pt Arial, sans-serif; color: #8a91a3; } }`;
+    document.head.appendChild(pageCss);
+    window.addEventListener('afterprint', () => pageCss.remove(), { once: true });
     window.print();
   }
 

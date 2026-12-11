@@ -442,8 +442,7 @@ fieldset .check { width: auto; display: flex; }
 
 /* ---- Daily close report (A4 print) ---- */
 @media print {
-  @page rp { size: A4 landscape; margin: 12mm 14mm 14mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7.5pt Arial, sans-serif; color: #8a91a3; } @bottom-left { font: 7.5pt Arial, sans-serif; color: #8a91a3; } }
-  .rp { page: rp; font: 10pt/1.4 "Segoe UI", system-ui, Arial, sans-serif; color: #1d2433; }
+  .rp { font: 10pt/1.4 "Segoe UI", system-ui, Arial, sans-serif; color: #1d2433; }
 }
 .rp-hd { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2.5px solid #1b2a4a; padding-bottom: 8px; }
 .rp-brand { display: flex; gap: 10px; align-items: center; } .rp-brand img { height: 42px; }
