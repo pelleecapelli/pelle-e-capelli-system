@@ -479,3 +479,17 @@ fieldset .check { width: auto; display: flex; }
   .cal-ltbl tr.st-in-progress { border-left-color: var(--st-in-progress); } .cal-ltbl tr.st-completed { border-left-color: var(--st-completed); } .cal-ltbl tr.st-service-done { border-left-color: var(--st-service-done); } .cal-ltbl tr.st-arrived { border-left-color: #0e8f9c; }
   .cal-ltbl tr.dayhd { margin-top: .6rem; }
 }
+
+/* ---- Reports ---- */
+.rep-grid { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 1rem; align-items: start; }
+.rep-list { background: var(--card, #fff); border: 1px solid var(--line); border-radius: 14px; padding: .5rem; position: sticky; top: 72px; }
+.rep-list h4 { margin: .7rem .6rem .2rem; font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); } .rep-list > div:first-child h4 { margin-top: .3rem; }
+.rep-list a { display: block; padding: .45rem .7rem; border-radius: 8px; color: var(--ink); text-decoration: none; font-size: .9rem; } .rep-list a:hover { background: #f1f3f9; } .rep-list a.on { background: var(--navy, #1a1a2e); color: #fff; }
+.rep-pick { display: none; width: 100%; margin-bottom: .75rem; }
+.rep-main { min-width: 0; } .rep-out { display: flex; flex-direction: column; gap: .9rem; }
+.rep-head { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; flex-wrap: wrap; } .rep-head h3 { margin: 0; font-size: 1.15rem; }
+.rep-chips .chip.on, .chip.on { background: var(--navy, #1a1a2e); color: #fff; border-color: var(--navy, #1a1a2e); }
+.rep-range { white-space: nowrap; }
+.rep-delta { font-style: normal; font-size: .75rem; color: var(--muted); margin-top: .15rem; } .rep-delta.up { color: #17653f; } .rep-delta.down { color: #b42318; }
+.rep-tbl tfoot td { font-weight: 700; border-top: 2px solid var(--navy, #1a1a2e); } .rep-barcol { width: 22%; } .rep-bar { height: 10px; border-radius: 5px; background: var(--navy, #1a1a2e); opacity: .85; } .rep-none { text-align: center; color: var(--muted); padding: 1.2rem; }
+@media (max-width: 900px) { .rep-grid { grid-template-columns: 1fr; } .rep-list { display: none; } .rep-pick { display: block; } .rep-barcol { display: none; } }

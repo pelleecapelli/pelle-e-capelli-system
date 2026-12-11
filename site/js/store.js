@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612112155';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612112155';
+import { CONFIG } from './config.js?v=202612112203';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612112203';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -213,6 +213,7 @@ export async function fetchApprovals() {
 export const dashboardData = (from, to) => rpc('dashboard_data', { p_from: from, p_to: to });
 export const commissionDays = (from, to) => rpc('commission_days', { p_from: from, p_to: to });
 export const receptionBonusDays = (from, to) => rpc('reception_bonus_days', { p_from: from, p_to: to });
+export const reportData = (from, to) => rpc('report_data', { p_from: from, p_to: to });
 export const daySummary = day => rpc('day_summary', { p_day: day });
 export const closeDay = (day, note = null) => rpc('close_day', { p_day: day, p_note: note });
 export const reopenDay = day => rpc('reopen_day', { p_day: day });

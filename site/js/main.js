@@ -1,8 +1,8 @@
-import { CONFIG } from './config.js?v=202612112155';
-const BUILD = '202612112155'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce, openModal } from './ui.js?v=202612112155';
-import { icon } from './icons.js?v=202612112155';
-import { todayKey, weekdayOf } from './logic.js?v=202612112155';
+import { CONFIG } from './config.js?v=202612112203';
+const BUILD = '202612112203'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce, openModal } from './ui.js?v=202612112203';
+import { icon } from './icons.js?v=202612112203';
+import { todayKey, weekdayOf } from './logic.js?v=202612112203';
 
 const ROUTES = {
   dashboard: { label: 'Dashboard',   icon: 'dashboard', roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },
@@ -13,6 +13,7 @@ const ROUTES = {
   myday:     { icon: 'myday', label: 'My day',      roles: ['technician'],                          load: () => import('./views/myday.js?v=' + BUILD) },
   customers: { icon: 'customers', label: 'Customers',   roles: ['reception', 'manager', 'owner'],      load: () => import('./views/customers.js?v=' + BUILD) },
   team:      { label: 'Team & tips', icon: 'team',    roles: ['reception', 'manager', 'owner'],      load: () => import('./views/team.js?v=' + BUILD) },
+  reports:   { label: 'Reports',     icon: 'reports', roles: ['reception', 'manager', 'owner'],      load: () => import('./views/reports.js?v=' + BUILD) },
   closing:   { label: 'Close the day', icon: 'closing', roles: ['reception', 'manager', 'owner'],    load: () => import('./views/closing.js?v=' + BUILD) },
   setup:     { label: 'Setup',       icon: 'setup',   roles: ['manager'],                            load: () => import('./views/setup.js?v=' + BUILD) },
   staff:     { label: 'Staff',       icon: 'staff',   roles: ['manager'],                            load: () => import('./views/staff.js?v=' + BUILD) },
