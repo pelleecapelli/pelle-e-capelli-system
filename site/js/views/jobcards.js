@@ -1,20 +1,23 @@
 import {
   state, fetchBookings, fetchJobCard, searchBookings, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund,
-} from '../store.js?v=202612111930';
-import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids } from '../ui.js?v=202612111930';
-import { todayKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612111930';
-import { pickService } from '../picker.js?v=202612111930';
+} from '../store.js?v=202612111941';
+import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids } from '../ui.js?v=202612111941';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612111941';
+import { pickService } from '../picker.js?v=202612111941';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
   return arg ? detail(root, arg) : list(root);
 }
 
+const STAGES = ['Confirmed', 'Arrived', 'In Progress', 'Service Done', 'Completed', 'Cancelled', 'No Show'];
+
 async function list(root) {
-  const S = { date: todayKey(), term: '', rows: [] };
-  const box = h('div', { class: 'stack' });
-  const label = h('strong', {});
+  const S = { date: todayKey(), term: '', rows: [], filter: 'All' };
+  const chips = h('div', { class: 'jc-chips', role: 'tablist' });
+  const box = h('div', { class: 'jc-list' });
+  const label = h('strong', { class: 'jc-date' });
   async function load() {
     try {
       if (S.term.length >= 2) S.rows = await searchBookings(S.term);
@@ -22,18 +25,38 @@ async function list(root) {
       draw();
     } catch (e) { toast(errMsg(e), 'error'); }
   }
+  const stKey = st => st.toLowerCase().replace(/\s+/g, '-');
+  function rowFor(b) {
+    const lines = (b.booking_lines || []).filter(l => l.status === 'active');
+    const techs = [...new Set(lines.map(l => techName(l.technician_id)))];
+    let total = null;
+    try { total = jobTotals(b, b.booking_lines || []).total; } catch { /* leave blank */ }
+    const d = new Date(b.start_at);
+    return h('a', { class: `jc-row st-${stKey(b.status)}`, href: `#/jobcards/${b.id}` },
+      h('div', { class: 'jc-time' }, h('strong', {}, timeKey(d)), S.term.length >= 2 ? h('span', {}, fmtDay(dateKey(d), { day: 'numeric', month: 'short' })) : null),
+      h('div', { class: 'jc-main' },
+        h('div', { class: 'jc-top' }, h('strong', { class: 'jc-name' }, b.customer_name), h('span', { class: `jc-loc ${b.location === 'HS' ? 'hs' : ''}` }, b.location === 'HS' ? 'Home' : 'Salon')),
+        h('div', { class: 'jc-svcs' }, lines.map(l => h('span', { class: 'jc-svc' }, l.name))),
+        h('div', { class: 'jc-meta' }, b.ref, techs.length ? ` · ${techs.join(', ')}` : '')),
+      h('div', { class: 'jc-side' }, statusBadge(b.status), total != null ? h('span', { class: 'jc-total' }, money(total)) : null));
+  }
   function draw() {
     label.textContent = S.term.length >= 2 ? 'Search results' : fmtDay(S.date, { weekday: 'long', day: 'numeric', month: 'long' });
-    box.replaceChildren(...(S.rows.length ? S.rows.map(b => h('a', { class: 'card job', href: `#/jobcards/${b.id}` },
-      h('div', { class: 'row gap spread' }, h('strong', {}, `${timeKey(new Date(b.start_at))} · ${b.customer_name}`), statusBadge(b.status)),
-      h('div', { class: 'muted' }, `${b.ref} · ${b.location === 'HS' ? 'Home service' : 'In salon'} · ${[...new Set((b.booking_lines || []).map(l => techName(l.technician_id)))].join(', ')}`),
-      h('div', {}, (b.booking_lines || []).filter(l => l.status === 'active').map(l => l.name).join(', '))))
-      : [h('p', { class: 'hint' }, 'No bookings.')]));
+    const counts = {}; S.rows.forEach(b => { counts[b.status] = (counts[b.status] || 0) + 1; });
+    const opts = ['All', ...STAGES.filter(x => counts[x])];
+    if (!opts.includes(S.filter)) S.filter = 'All';
+    setKids(chips, opts.map(o => h('button', { class: `jc-chip${S.filter === o ? ' on' : ''}`, role: 'tab', 'aria-selected': String(S.filter === o), onclick: () => { S.filter = o; draw(); } },
+      o, h('span', {}, String(o === 'All' ? S.rows.length : counts[o])))));
+    const shown = S.rows.filter(b => S.filter === 'All' || b.status === S.filter);
+    setKids(box, shown.length ? shown.map(rowFor) : [h('div', { class: 'jc-empty' }, S.rows.length ? 'Nothing with this status.' : 'No bookings for this day.')]);
   }
   const go = n => { S.date = addDays(S.date, n); S.term = ''; search.value = ''; load(); };
-  const search = h('input', { type: 'search', placeholder: 'Search reference or name…', oninput: debounce(() => { S.term = search.value.trim(); load(); }, 300) });
+  const search = h('input', { type: 'search', placeholder: 'Search reference or name…', 'aria-label': 'Search job cards', oninput: debounce(() => { S.term = search.value.trim(); load(); }, 300) });
   root.replaceChildren(h('h2', { class: 'view-title' }, 'Job cards'),
-    h('div', { class: 'row gap wrap' }, h('button', { class: 'btn', onclick: () => go(-1) }, '‹'), h('button', { class: 'btn', onclick: () => { S.date = todayKey(); load(); } }, 'Today'), h('button', { class: 'btn', onclick: () => go(1) }, '›'), label, search), box);
+    h('div', { class: 'jc-bar' },
+      h('div', { class: 'jc-nav' }, h('button', { class: 'btn', 'aria-label': 'Previous day', onclick: () => go(-1) }, '‹'), h('button', { class: 'btn', onclick: () => { S.date = todayKey(); S.term = ''; search.value = ''; load(); } }, 'Today'), h('button', { class: 'btn', 'aria-label': 'Next day', onclick: () => go(1) }, '›'), label),
+      search),
+    chips, box);
   await load();
   return { refresh: load };
 }
@@ -246,7 +269,7 @@ async function detail(root, id) {
       }
       drawSplit();
       completeCard = h('section', { class: 'card' }, h('h3', {}, 'Complete the job card'),
-        h('ul', { class: 'checks' }, checks.map(([ok, t], i) => h('li', { class: ok ? 'ok' : 'no' }, `${ok ? '✓' : '○'} ${t} `, i === 0 && !ok ? markDone : null))),
+        h('ul', { class: 'checks' }, checks.map(([ok, t], i) => h('li', { class: ok ? 'ok' : 'no' }, `${t} `, i === 0 && !ok ? markDone : null))),
         field('Invoice number', inv),
         h('div', { class: 'field' }, h('span', {}, 'Tip (optional)'), h('div', { class: 'row gap wrap' }, tipMethod, tipAmount)), splitBox,
         h('p', { class: 'hint' }, 'Cash tips handed straight to the technician are not recorded.'),
