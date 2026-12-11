@@ -1,8 +1,8 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
-  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin } from '../store.js?v=202612112037';
-import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612112037';
-import { WEEKDAYS, todayKey } from '../logic.js?v=202612112037';
+  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin } from '../store.js?v=202612112041';
+import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612112041';
+import { WEEKDAYS, todayKey } from '../logic.js?v=202612112041';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));
@@ -182,11 +182,11 @@ export async function mount(root) {
     });
   }
   function teamTab() {
-    const rows = state.technicians.map(t => { const r = rule(t.id); return h('tr', { class: t.active ? '' : 'muted' }, h('td', {}, t.name, t.active ? null : h('span', { class: 'pill' }, 'inactive')), h('td', {}, t.specialization || ''),
+    const rows = state.technicians.map(t => { const r = rule(t.id); return h('tr', { class: t.active ? '' : 'muted' }, h('td', {}, t.name, t.active ? null : h('span', { class: 'pill' }, 'inactive')), h('td', {}, S.logins.find(p => p.technician_id === t.id) ? 'Linked' : h('span', { class: 'flag' }, 'No login yet')), h('td', {}, t.specialization || ''),
       h('td', {}, (t.working_days || []).map(d => WEEKDAYS[d]).join(' ')), h('td', {}, t.does_home ? 'Yes' : '—'), h('td', { class: 'num' }, r ? money(r.daily_quota, 0) : '—'), h('td', { class: 'num' }, r ? `${+(r.rate * 100).toFixed(2)}%` : '—'),
       h('td', { class: 'num' }, (state.techServices.get(t.id)?.size || 0)), h('td', {}, canEdit ? h('button', { class: 'btn small', type: 'button', onclick: () => techDialog(t) }, 'Edit') : null)); });
     return h('section', { class: 'card' }, h('div', { class: 'row gap spread' }, h('h3', {}, 'Technicians'), addBtn('+ New technician', () => techDialog())),
-      h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' }, h('thead', {}, h('tr', {}, ['Name', 'Speciality', 'Works', 'Home', 'Daily quota', 'Rate', 'Services', ''].map((t, i) => h('th', { class: i >= 4 && i <= 6 ? 'num' : '' }, t)))), h('tbody', {}, rows))));
+      h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' }, h('thead', {}, h('tr', {}, ['Name', 'Login', 'Speciality', 'Works', 'Home', 'Daily quota', 'Rate', 'Services', ''].map((t, i) => h('th', { class: i >= 5 && i <= 7 ? 'num' : '' }, t)))), h('tbody', {}, rows))));
   }
 
   // ---------------- targets ----------------
