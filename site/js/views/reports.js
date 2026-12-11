@@ -1,8 +1,8 @@
-import { state, reportData, commissionDays, receptionBonusDays, salonName } from '../store.js?v=202612112223';
-import { h, toast, errMsg, setKids } from '../ui.js?v=202612112223';
-import { todayKey, addDays, startOfWeek, fmtDay } from '../logic.js?v=202612112223';
-import { printDoc } from '../printdoc.js?v=202612112223';
-import { downloadXlsx } from '../xlsx.js?v=202612112223';
+import { state, reportData, commissionDays, receptionBonusDays, salonName } from '../store.js?v=202612112228';
+import { h, toast, errMsg, setKids } from '../ui.js?v=202612112228';
+import { todayKey, addDays, startOfWeek, fmtDay } from '../logic.js?v=202612112228';
+import { printDoc } from '../printdoc.js?v=202612112228';
+import { downloadXlsx } from '../xlsx.js?v=202612112228';
 
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 const num = v => Number(v || 0);
@@ -208,8 +208,7 @@ export async function mount(root) {
     const rep = REPORTS.find(r => r.id === S.rep), res = S.result;
     setKids(out,
       h('div', { class: 'rep-head' }, h('div', {}, h('h3', {}, rep.title), h('div', { class: 'muted' }, rangeText(), rep.compare && res.compareLabel ? ` · compared with ${res.compareLabel}` : '')),
-        h('div', { class: 'row gap wrap' }, h('button', { class: rep.id === 'full' ? 'btn primary' : 'btn', type: 'button', onclick: () => exportExcel(rep, res) }, 'Download Excel'), h('button', { class: 'btn', type: 'button', onclick: () => exportPDF(rep, res) }, 'Download PDF'),
-          rep.id === 'full' ? null : [h('button', { class: 'btn primary', type: 'button', onclick: () => downloadFull('excel') }, 'Full report (Excel)'), h('button', { class: 'btn primary', type: 'button', onclick: () => downloadFull('pdf') }, 'Full report (PDF)')])),
+        h('div', { class: 'row gap wrap' }, h('button', { class: rep.id === 'full' ? 'btn primary' : 'btn', type: 'button', onclick: () => exportExcel(rep, res) }, 'Download Excel'), h('button', { class: 'btn', type: 'button', onclick: () => exportPDF(rep, res) }, 'Download PDF'))),
       h('div', { class: 'kpis' }, res.kpis.map(k => h('div', { class: 'kpi' }, h('strong', {}, k.v), h('span', {}, k.l), delta(k)))),
       res.tables.map(t => h('section', { class: 'card' }, h('h3', {}, t.title), tableEl(t))),
       res.note ? h('p', { class: 'hint' }, res.note) : null);
@@ -234,9 +233,6 @@ export async function mount(root) {
       (rep.needs || []).includes('comm') ? commissionDays(S.from, S.to) : null, (rep.needs || []).includes('recep') ? receptionBonusDays(S.from, S.to) : null]);
     const built = rep.build({ d: { ...d, allCustomers: d.customers || [] }, p, comm: comm || [], recep: recep || [], today: todayKey(), from: S.from, to: S.to });
     return { ...built, compareLabel: rep.compare ? `${dLbl(pf)}${pf === pt ? '' : ' – ' + dLbl(pt)}` : '' };
-  }
-  async function downloadFull(kind) {
-    try { const rep = REPORTS.find(r => r.id === 'full'); const res = await compute(rep); (kind === 'excel' ? exportExcel : exportPDF)(rep, res); } catch (e) { toast(errMsg(e), 'error'); }
   }
 
   let seq = 0;

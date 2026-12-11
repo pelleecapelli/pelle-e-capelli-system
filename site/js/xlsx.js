@@ -1,5 +1,5 @@
 // Excel workbooks with real tables (filters, frozen header, number formats, totals). Built in the browser with ExcelJS (loaded on first use).
-import { salonName } from './store.js?v=202612112223';
+import { salonName } from './store.js?v=202612112228';
 
 const LIB = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
 let libPromise = null;

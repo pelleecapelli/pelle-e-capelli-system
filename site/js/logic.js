@@ -1,5 +1,5 @@
 // Pure scheduling / money logic — no DOM, no network, so it can be unit-tested.
-import { CONFIG } from './config.js?v=202612112223';
+import { CONFIG } from './config.js?v=202612112228';
 
 const pad = n => String(n).padStart(2, '0');
 export const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
