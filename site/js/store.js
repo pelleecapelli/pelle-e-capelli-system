@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612111904';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612111904';
+import { CONFIG } from './config.js?v=202612111913';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612111913';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -225,7 +225,11 @@ export async function fetchSalonTargets() { return ok(await sb.from('salon_targe
 export async function addSalonTarget(row) { return ok(await sb.from('salon_targets').insert(row)); }
 export async function fetchStaff() { return ok(await sb.from('profiles').select('*').order('full_name')); }
 export async function staffAdmin(action, payload = {}) {
-  const { data, error } = await sb.functions.invoke('staff-admin', { body: { action, ...payload } });
+  // send the signed-in user's token explicitly (the publishable key is not a user token)
+  const { data: sess } = await sb.auth.getSession();
+  const token = sess?.session?.access_token;
+  if (!token) throw new Error('Please sign out and sign in again');
+  const { data, error } = await sb.functions.invoke('staff-admin', { body: { action, ...payload }, headers: { Authorization: `Bearer ${token}` } });
   if (error) {
     let msg = error.message;
     try { const j = await error.context?.json?.(); if (j?.error) msg = j.error; } catch { /* keep generic */ }

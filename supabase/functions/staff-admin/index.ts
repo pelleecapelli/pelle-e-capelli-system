@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
     const admin = createClient(url, service, { auth: { persistSession: false } });
     // check the caller's sign-in token with the service client (works with both old and new Supabase API keys)
     const { data: u, error: ue } = await admin.auth.getUser(token);
-    if (ue || !u?.user) return json({ error: 'Please sign in again' }, 401);
+    if (ue || !u?.user) return json({ error: `Sign-in check failed: ${ue?.message || (token ? 'no user' : 'no token received')}` }, 401);
     const { data: me } = await admin.from('profiles').select('role, active').eq('user_id', u.user.id).maybeSingle();
     if (!me || !me.active || me.role !== 'manager') return json({ error: 'Only the manager can manage staff accounts' }, 403);
 
