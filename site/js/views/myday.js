@@ -1,7 +1,7 @@
-import { state, fetchBookings, setStatus, techName, addLine, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612112100';
-import { pickService } from '../picker.js?v=202612112100';
-import { h, toast, errMsg, confirmDialog, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612112100';
-import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612112100';
+import { state, fetchBookings, setStatus, techName, addLine, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612112104';
+import { pickService } from '../picker.js?v=202612112104';
+import { h, toast, errMsg, confirmDialog, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612112104';
+import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612112104';
 
 // Technician's phone-friendly view of their own day (extras reporting arrives in Stage B)
 export async function mount(root, { arg } = {}) {

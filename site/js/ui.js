@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js?v=202612112100';
+import { CONFIG } from './config.js?v=202612112104';
 
 // Tiny DOM builder. Text is always inserted as text nodes (never innerHTML),
 // so customer names and notes can't inject markup.
@@ -42,18 +42,34 @@ export function priceCell(row, key, dp = 0) {
 }
 
 export function errMsg(e) {
-  if (!e) return 'Something went wrong';
+  const generic = 'Something went wrong. Please try again.';
+  const pick = x => (typeof x === 'string' && x.trim() ? x.trim() : null);
+  if (!e) return generic;
+  if (typeof e === 'string') return pick(e) || generic;
   if (e.code === '23P01') return 'That technician was just booked for this time. Please pick another slot.';
   if (e.code === '42501') return 'You do not have permission to do that.';
-  return e.message || e.details || e.hint || 'Something went wrong. Please try again.';
+  if (e.code === '23505') return 'That already exists. Use a different name or code.';
+  if (e.code === '23503') return 'This is still used elsewhere, so it cannot be removed.';
+  const raw = pick(e.message) || pick(e.error_description) || pick(e.error) || pick(e.details) || pick(e.hint);
+  if (raw && /failed to fetch|networkerror|load failed/i.test(raw)) return 'Cannot reach the server. Check the internet connection and try again.';
+  if (raw && /jwt expired|invalid jwt/i.test(raw)) return 'Your sign-in expired. Please sign out and sign in again.';
+  return raw || (e.code ? `${generic} (code ${e.code})` : generic);
 }
 
 export function toast(msg, type = 'info') {
   const box = document.getElementById('toasts');
-  const el = h('div', { class: `toast ${type}`, role: 'status' }, msg);
+  const text = (typeof msg === 'string' && msg.trim()) ? msg.trim() : (type === 'error' ? 'Something went wrong. Please try again.' : 'Done');
+  const bad = type === 'error';
+  let timer1, timer2;
+  const dismiss = () => { clearTimeout(timer1); clearTimeout(timer2); el.classList.add('out'); setTimeout(() => el.remove(), 300); };
+  const el = h('div', { class: `toast ${type}`, role: bad ? 'alert' : 'status', onclick: dismiss },
+    h('span', { class: 'toast-ic', 'aria-hidden': 'true' }, bad ? '!' : type === 'success' ? '✓' : 'i'),
+    h('span', { class: 'toast-msg' }, text),
+    bad ? h('button', { class: 'toast-x', type: 'button', 'aria-label': 'Dismiss', onclick: e => { e.stopPropagation(); dismiss(); } }, '✕') : null);
   box.append(el);
-  setTimeout(() => el.classList.add('out'), 3800);
-  setTimeout(() => el.remove(), 4300);
+  const ms = bad ? Math.min(15000, 7000 + text.length * 60) : 3800; // problems stay long enough to read, or until tapped
+  timer1 = setTimeout(() => el.classList.add('out'), ms);
+  timer2 = setTimeout(() => el.remove(), ms + 500);
 }
 
 // On phones every pop-up except a confirmation (confirm: true) opens as a full screen, so nothing jumps while typing or searching.
