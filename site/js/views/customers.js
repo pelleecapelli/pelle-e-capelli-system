@@ -1,7 +1,7 @@
-import { state, listCustomers, updateCustomer, fetchCustomerBookings, techName, mergeCustomers } from '../store.js?v=202612140946';
-import { downloadXlsx } from '../xlsx.js?v=202612140946';
-import { h, toast, errMsg, money, debounce, openModal, statusBadge, setKids, flagBanner, confirmDialog } from '../ui.js?v=202612140946';
-import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612140946';
+import { state, listCustomers, updateCustomer, fetchCustomerBookings, techName, mergeCustomers } from '../store.js?v=202612140950';
+import { downloadXlsx } from '../xlsx.js?v=202612140950';
+import { h, toast, errMsg, money, debounce, openModal, statusBadge, setKids, flagBanner, confirmDialog } from '../ui.js?v=202612140950';
+import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612140950';
 
 export async function mount(root) {
   const S = { all: [], term: '', sort: 'recent', filter: 'All' };
@@ -37,12 +37,11 @@ export async function mount(root) {
 
   function tagsOf(c) {
     const t = [];
-    if (c.blacklisted) t.push(h('span', { class: 'tag-red' }, 'Blacklisted'));
-    if (isRegular(c)) t.push('Regular');
-    if (isNew(c)) t.push('New');
-    if (isLapsed(c)) t.push('60+ days');
-    if (c.notes) t.push('Note');
-    return t.flatMap((x, i) => (i ? [h('span', { class: 'tag-sep' }, ' · '), x] : [x]));
+    if (c.blacklisted) t.push(h('span', { class: 'ctag red' }, 'Blacklisted'));
+    if (isRegular(c)) t.push(h('span', { class: 'ctag green' }, 'Regular'));
+    if (isNew(c)) t.push(h('span', { class: 'ctag blue' }, 'New'));
+    if (isLapsed(c)) t.push(h('span', { class: 'ctag amber' }, '60+ days'));
+    return t;
   }
 
   function draw() {
