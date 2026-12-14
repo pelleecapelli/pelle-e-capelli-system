@@ -1,7 +1,7 @@
-import { state, fetchBookings, techName, fetchApprovals, dashboardData, dashboardExtra, commissionDays, fetchSalonTarget, fetchTipsOwed, fetchPayouts } from '../store.js?v=202612141022';
-import { h, toast, errMsg, statusBadge, money, setKids } from '../ui.js?v=202612141022';
-import { todayKey, addDays, dayRange, timeKey } from '../logic.js?v=202612141022';
-import { barChart, hBars, meter, lineChart, donut, stackBar, heatmap, stackCols, ring, PAL } from '../charts.js?v=202612141022';
+import { state, fetchBookings, techName, fetchApprovals, dashboardData, dashboardExtra, commissionDays, fetchSalonTarget, fetchTipsOwed, fetchPayouts } from '../store.js?v=202612141045';
+import { h, toast, errMsg, statusBadge, money, setKids } from '../ui.js?v=202612141045';
+import { todayKey, addDays, dayRange, timeKey } from '../logic.js?v=202612141045';
+import { barChart, hBars, meter, lineChart, donut, stackBar, heatmap, stackCols, ring, PAL } from '../charts.js?v=202612141045';
 
 const dayLabel = k => String(+k.slice(8, 10));
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);

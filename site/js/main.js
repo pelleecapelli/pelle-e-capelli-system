@@ -1,8 +1,8 @@
-import { CONFIG } from './config.js?v=202612141022';
-const BUILD = '202612141022'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce, openModal } from './ui.js?v=202612141022';
-import { icon } from './icons.js?v=202612141022';
-import { todayKey, weekdayOf } from './logic.js?v=202612141022';
+import { CONFIG } from './config.js?v=202612141045';
+const BUILD = '202612141045'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612141045';
+import { icon } from './icons.js?v=202612141045';
+import { todayKey, weekdayOf } from './logic.js?v=202612141045';
 
 const ROUTES = {
   dashboard: { label: 'Dashboard',   icon: 'dashboard', roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },
@@ -190,7 +190,8 @@ async function backupBanner() {
   const btn = h('button', { class: 'btn small primary', type: 'button', onclick: async () => {
     btn.disabled = true;
     try {
-      const data = await store.runBackup();
+      const data = await store.runBackup(() => confirmDialog(store.BACKUP_ASK, 'Yes, it saved'));
+      if (!data) { toast(store.BACKUP_CANCELLED); btn.disabled = false; return; }
       lsSet('backup-done', today); box.replaceChildren();
       toast(store.backupMessage(data), data.skipped.length || data.excelFailed ? 'error' : 'success');
     } catch (e) { toast(errMsg(e), 'error'); btn.disabled = false; }

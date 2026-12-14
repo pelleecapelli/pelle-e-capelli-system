@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612141022';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612141022';
+import { CONFIG } from './config.js?v=202612141045';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612141045';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -319,24 +319,39 @@ export const mergeCustomers = (keep, remove) => rpc('merge_customers', { p_keep:
 export const noteBackup = () => rpc('note_backup');
 export const lastBackup = () => rpc('last_backup');
 
-// Download the backup now: the JSON file (for restoring) and a readable Excel copy, then record it
-// (the audit log shows when, and the reminder goes quiet). The Excel is a bonus: if it fails, the JSON is still saved.
+// Download the backup now: the JSON file (for restoring) and a readable Excel copy.
+// The backup is recorded (audit log, reminder goes quiet) only once the JSON file is really saved:
+//  - in Chrome/Edge a "Save as" window opens first; cancelling it stops everything and nothing is recorded
+//  - in other browsers the app cannot see whether a download was kept, so it asks (confirmSaved) before recording
+// Returns null when the person cancelled. The Excel copy is a bonus: if it fails, the JSON is still the backup.
 const saveFile = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
 export const backupMessage = d => (d.skipped.length ? `Backup saved (some tables were not readable: ${d.skipped.join(', ')})` : d.excelFailed ? 'Backup saved, but the Excel copy could not be made. The .json file is complete.' : 'Backup saved: a .json file and an Excel copy. Keep both somewhere safe.');
-export async function runBackup() {
-  const data = await exportBackup();
+export async function runBackup(confirmSaved) {
   const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' });
-  saveFile(new Blob([JSON.stringify(data)], { type: 'application/json' }), `pelle-e-capelli-backup-${day}.json`);
+  const jsonName = `pelle-e-capelli-backup-${day}.json`, xlsName = `pelle-e-capelli-backup-${day}.xlsx`;
+  let handle = null;
+  if (typeof window.showSaveFilePicker === 'function') {
+    // must be the first thing that happens after the click, before any waiting
+    try { handle = await window.showSaveFilePicker({ suggestedName: jsonName, types: [{ description: 'Backup file (JSON)', accept: { 'application/json': ['.json'] } }] }); }
+    catch (e) { if (e?.name === 'AbortError') return null; handle = null; }   // any other problem: use the normal download below
+  }
+  const data = await exportBackup();
+  const json = new Blob([JSON.stringify(data)], { type: 'application/json' });
+  if (handle) { const w = await handle.createWritable(); await w.write(json); await w.close(); }
+  else saveFile(json, jsonName);
   data.excelFailed = false;
   try {
-    const { backupWorkbook } = await import('./backupxls.js?v=202612141022');
+    const { backupWorkbook } = await import('./backupxls.js?v=202612141045');
     const buf = await (await backupWorkbook(data)).xlsx.writeBuffer();
     await new Promise(r => setTimeout(r, 400)); // some browsers drop a second download that starts in the same instant
-    saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `pelle-e-capelli-backup-${day}.xlsx`);
+    saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), xlsName);
   } catch { data.excelFailed = true; }
+  if (!handle && confirmSaved && !(await confirmSaved())) return null;
   try { await noteBackup(); } catch { /* the files are saved either way */ }
   return data;
 }
+export const BACKUP_CANCELLED = 'Backup cancelled. Nothing was recorded. Press the button again when you are ready to save it.';
+export const BACKUP_ASK = 'Did the backup file (.json) save on this computer? Only press Yes once you have seen it saved.';
 
 // ---- two-step sign-in (authenticator app) ----
 export async function mfaState() {
