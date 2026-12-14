@@ -46,7 +46,7 @@ With three browsers or devices (manager, reception, a technician):
 4. Check the technician's dashboard shows their revenue and commission; **Team & tips** shows the same.
 5. **Close the day** — download the PDF and CSV.
 6. Pay out the tip (reception) and sign it off (owner or manager).
-Delete the test bookings afterwards (or leave them out of the first real day by closing a test day).
+When the dry run is finished and the test copy is working (section 7), clear the test data: download a backup, then run `Clear_test_data_before_go_live.sql` in the real project's SQL Editor (Claude gives you the file; it is deliberately not stored in the repository). It deletes all bookings, job cards, payments, tips, day closes, customers, day-offs and the audit log, restarts booking numbers at 0001, and keeps settings, services, technicians, staff logins and commission rules. Do this once, on the day before opening.
 
 ## 7. Test copy (do this during the dry run, before real customers are entered)
 From opening day the live database holds real records, so new patches and screens should be tried on a separate test copy first.
