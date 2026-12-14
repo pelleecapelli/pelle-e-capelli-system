@@ -612,3 +612,17 @@ td.acts { white-space: normal; } td.acts .btn, td.acts button { margin: .15rem .
 
 .page-head { margin-bottom: .9rem; gap: .5rem; }
 .card > .row.spread, .row.gap.spread { margin-bottom: .75rem; }
+
+/* booking: services, date and time together, with the day's schedule as a timeline */
+.when-bar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; margin-top: 1rem; } .when-bar .field { margin: 0; } .when-bar .when-btn { width: auto; min-width: 200px; }
+.sched { margin-top: .5rem; } .sch-title { margin: .6rem 0 .5rem; font-size: .95rem; }
+.sch-scroll { overflow-x: auto; } .sch { min-width: 620px; border: 1px solid var(--line); border-radius: 10px; background: #faf8f3; overflow: hidden; }
+.sch-axis { display: grid; grid-template-columns: 86px 1fr; border-bottom: 1px solid var(--line); background: #fff; } .sch-hours { position: relative; height: 26px; }
+.sch-hours span { position: absolute; top: 5px; transform: translateX(-50%); font-size: .72rem; color: var(--muted); } .sch-hours span:first-child { transform: none; margin-left: 4px; } .sch-hours span:last-child { transform: translateX(-100%); margin-left: -4px; }
+.sch-row { display: grid; grid-template-columns: 86px 1fr; border-bottom: 1px solid var(--line); min-height: 40px; } .sch-row:last-child { border-bottom: 0; }
+.sch-name { padding: .55rem .6rem; font-weight: 600; background: #fff; border-right: 1px solid var(--line); font-size: .9rem; }
+.sch-lane { position: relative; } .sch-lane.sch-off { background-image: repeating-linear-gradient(45deg, #eee, #eee 6px, #f7f7f7 6px, #f7f7f7 12px) !important; }
+.sch-offtxt { position: absolute; left: .6rem; top: .55rem; font-size: .8rem; color: #888; }
+.sch-blk { position: absolute; top: 5px; bottom: 5px; border-radius: 6px; padding: 2px 6px; font-size: .72rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.7; }
+.sch-ex { background: #e7e4f6; color: #3d3a73; } .sch-new { background: #1f9d6b; color: #fff; font-weight: 600; box-shadow: 0 0 0 2px #1f9d6b55; z-index: 1; }
+.booking-grid > .col { min-width: 0; }

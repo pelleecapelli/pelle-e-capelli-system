@@ -1,11 +1,11 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchBookings, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612141521';
-import { h, toast, errMsg, money, debounce, confirmDialog, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612141521';
+} from '../store.js?v=202612141531';
+import { h, toast, errMsg, money, debounce, confirmDialog, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612141531';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor, layoutLanes, dayRange,
-} from '../logic.js?v=202612141521';
+} from '../logic.js?v=202612141531';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
@@ -92,8 +92,12 @@ export async function mount(root, { arg } = {}) {
   const preview = h('div', { class: 'dp' });
   const whenBtn = h('button', { type: 'button', class: 'picker-btn when-btn', onclick: () => openWhen() });
   const whenNote = h('div', { class: 'when-note' });
+  // date next to the start time, and the day's schedule right under the services (the same date as the pop-up)
+  const dateInline = h('input', { type: 'date', value: S.date, min: todayKey(), 'aria-label': 'Date', onchange: () => { S.date = dateInline.value || todayKey(); S.pickFirst = true; replan(); } });
+  const sched = h('div', { class: 'sched' });
   function updateWhen() {
-    whenBtn.textContent = `📅  ${fmtDayLong(S.date)}  ·  ${S.time}   —   change`;
+    whenBtn.textContent = `🕒  ${S.time}  —  see free times`;
+    dateInline.value = S.date; dateInput.value = S.date;
     if (!S.cart.length) setKids(whenNote, h('p', { class: 'hint' }, 'Add the services first, then choose the date and time.'));
     else if (S.plan) setKids(whenNote, h('p', { class: 'ok' }, S.arrived ? `✓ The start time stays at ${S.time} (the customer is here)` : `✓ ${S.time} is free`));
     else if (S.arrived) setKids(whenNote, h('p', { class: 'hint error' }, `${S.time} doesn't work: ${S.reason || 'no free time'}. The customer is here, so the start time cannot move. Choose another technician for the service that clashes.`));
@@ -138,6 +142,34 @@ export async function mount(root, { arg } = {}) {
         h('div', { class: 'cal-head', style }, h('div', { class: 'cal-corner' }),
           ...techs.map(t => { const on = worksOn(t.id, S.date); return h('div', { class: `cal-colhead${on ? '' : ' off'}` }, h('strong', {}, t.name), on ? null : h('small', {}, 'Off today')); })),
         h('div', { class: 'cal-body', style }, gutter, ...bodyCols)));
+  }
+
+  // the day's schedule as a timeline, one row per technician: existing bookings, and this booking in green
+  function drawSchedule() {
+    const open = minutesOf(state.settings.open_time), close = minutesOf(state.settings.close_time), span = close - open;
+    const dayStart = toDate(S.date, minutesToTime(open)).getTime();
+    const pct = ms => Math.max(0, Math.min(100, ((ms - dayStart) / 60000 / span) * 100));
+    const techs = state.technicians.filter(t => t.active);
+    const hours = []; for (let m = Math.ceil(open / 60) * 60; m <= close; m += 60) hours.push(m);
+    const mine = new Map();
+    for (const l of S.plan || []) { const a = mine.get(l.techId) || []; a.push(l); mine.set(l.techId, a); }
+    const grid = `background-image:linear-gradient(90deg,#e4dfd2 1px,transparent 1px);background-size:${(60 / span) * 100}% 100%;background-position:${(((Math.ceil(open / 60) * 60) - open) / span) * 100}% 0`;
+    const rows = techs.map(t => {
+      const on = worksOn(t.id, S.date);
+      const ex = (S.dayBookings || []).filter(b => (b.booking_lines || []).some(l => l.technician_id === t.id && l.status === 'active')).map(b => {
+        const ls = b.booking_lines.filter(l => l.technician_id === t.id && l.status === 'active');
+        const a = Math.min(...ls.map(l => +new Date(l.start_at))), z = Math.max(...ls.map(l => +new Date(l.end_at)));
+        return h('div', { class: 'sch-blk sch-ex', title: `${timeKey(new Date(a))}–${timeKey(new Date(z))} ${b.customer_name}: ${ls.map(l => l.name).join(', ')}`, style: `left:${pct(a)}%;width:${Math.max(pct(z) - pct(a), 1.5)}%` }, `${timeKey(new Date(a))} ${b.customer_name}`);
+      });
+      const ours = (mine.get(t.id) || []).map(l => h('div', { class: 'sch-blk sch-new', title: `${timeKey(new Date(l.start))}–${timeKey(new Date(l.end))} ${l.name}`, style: `left:${pct(l.start)}%;width:${Math.max(pct(l.end) - pct(l.start), 1.5)}%` }, 'This booking'));
+      return h('div', { class: 'sch-row' }, h('div', { class: 'sch-name' }, t.name),
+        h('div', { class: `sch-lane${on ? '' : ' sch-off'}`, style: grid }, on ? null : h('span', { class: 'sch-offtxt' }, 'Off today'), ...ex, ...ours));
+    });
+    setKids(sched, h('h4', { class: 'sch-title' }, `Schedule · ${fmtDayLong(S.date)}`),
+      h('div', { class: 'sch-scroll' }, h('div', { class: 'sch' },
+        h('div', { class: 'sch-axis' }, h('div', {}), h('div', { class: 'sch-hours' }, hours.map(m => h('span', { style: `left:${((m - open) / span) * 100}%` }, minutesToTime(m))))),
+        ...rows)),
+      S.cart.length ? h('p', { class: 'hint' }, 'Green is this booking. Change the technician above and it moves to their row.') : null);
   }
 
   // ---- 4 services ----
@@ -294,7 +326,7 @@ export async function mount(root, { arg } = {}) {
     }
     if (S.pickFirst && S.free && S.free.size && !S.free.has(S.time)) { S.time = [...S.free][0]; S.pickFirst = false; return replan(); }
     S.pickFirst = false;
-    drawSlots(); drawPreview(); renderSuggest(); renderCart(); renderSlotMsg(); updateWhen(); renderSummary();
+    drawSlots(); drawPreview(); drawSchedule(); renderSuggest(); renderCart(); renderSlotMsg(); updateWhen(); renderSummary();
   }
   function renderSuggest() {
     if (!S.cart.length) return setKids(suggestBox, h('p', { class: 'hint' }, 'Add the services first, then the available times for the chosen date appear here.'));
@@ -430,7 +462,7 @@ export async function mount(root, { arg } = {}) {
   // ---- layout ----
   root.replaceChildren(
     h('h2', { class: 'view-title' }, S.editing ? `Edit booking ${S.editing.ref}` : 'New booking'),
-    S.arrived ? h('p', { class: 'hint' }, 'The customer has arrived. Changes are logged and the technician sees them when they press Start. The start time stays the same.') : null,
+    S.arrived ? h('p', { class: 'hint' }, 'The customer has arrived. Changes are logged and the technician sees them when they press Start. The start time stays the same.') : '',
     h('div', { class: 'booking-grid' },
       h('div', { class: 'col' },
         h('section', { class: 'card' },
@@ -441,15 +473,14 @@ export async function mount(root, { arg } = {}) {
           field('Booking notes', notes),
           h('div', { class: 'segmented where' }, locBtns), addrBox),
         h('section', { class: 'card' },
-          h('h3', {}, '2 · Services'),
-          picker, cartBox),
-        h('section', { class: 'card' },
-          h('h3', {}, '3 · Date & time'),
-          whenBtn, whenNote)),
+          h('h3', {}, '2 · Services, date & time'),
+          picker, cartBox,
+          h('div', { class: 'when-bar' }, field('Date', dateInline), h('div', { class: 'field' }, h('span', {}, 'Start time'), whenBtn)),
+          whenNote, sched)),
       h('div', { class: 'col sticky' }, summary)));
   [building, unit, contact].forEach(el => el.addEventListener('input', renderSummary));
   renderPicker(); syncLoc(); await replan();
-  if (S.arrived) { whenBtn.disabled = true; whenBtn.title = 'The customer has arrived, so the start time cannot move'; }
+  if (S.arrived) { dateInline.disabled = true; whenBtn.disabled = true; whenBtn.title = 'The customer has arrived, so the start time cannot move'; }
   if (pre?.phone && !S.editing) { phone.value = pre.phone; await lookupCustomer(); }   // "Book another service" from a job card
   if (!S.editing && !pre?.phone) phone.focus();
   return { refresh: () => { if (root.contains(summary) && !S.busy) replan(); } };
