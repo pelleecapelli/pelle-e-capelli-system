@@ -1,9 +1,9 @@
-import { state, fetchBookings, isFrontDesk, techName, worksOn } from '../store.js?v=202612140835';
-import { h, toast, errMsg, money, statusBadge, setKids, debounce } from '../ui.js?v=202612140835';
+import { state, fetchBookings, isFrontDesk, techName, worksOn } from '../store.js?v=202612140840';
+import { h, toast, errMsg, money, statusBadge, setKids, debounce } from '../ui.js?v=202612140840';
 import {
   todayKey, addDays, startOfWeek, dayRange, fmtDay, timeKey, minutesOf, minutesToTime, weekdayOf,
   layoutLanes, dateKey, WEEKDAYS, jobTotals,
-} from '../logic.js?v=202612140835';
+} from '../logic.js?v=202612140840';
 
 const PPM = 1.5; // pixels per minute (45px per half hour)
 
@@ -46,7 +46,14 @@ export async function mount(root) {
   function draw() { syncView(); return S.view === 'list' ? drawList() : drawCal(); }
 
   function drawCal() {
-    const open = minutesOf(state.settings.open_time), close = minutesOf(state.settings.close_time);
+    let open = minutesOf(state.settings.open_time), close = minutesOf(state.settings.close_time);
+    // bookings outside opening hours (early starts, late finishes) stretch the grid so they are never cut off
+    for (const b of S.bookings) {
+      if (!S.showInactive && ['Cancelled', 'No Show'].includes(b.status)) continue;
+      const lines = (b.booking_lines || []).filter(l => l.status === 'active');
+      const starts = [b.start_at, ...lines.map(l => l.start_at)].map(x => minutesOf(timeKey(new Date(x)))), ends = [b.end_at, ...lines.map(l => l.end_at)].map(x => minutesOf(timeKey(new Date(x))));
+      open = Math.min(open, Math.floor(Math.min(...starts) / 60) * 60); close = Math.max(close, Math.ceil(Math.max(...ends) / 60) * 60);
+    }
     const height = (close - open) * PPM;
     const closedDays = state.settings.closed_weekdays || [];
 
