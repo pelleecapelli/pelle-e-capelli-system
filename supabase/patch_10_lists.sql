@@ -40,7 +40,7 @@ drop trigger if exists trg_check_method on public.booking_tips;
 create trigger trg_check_method before insert on public.booking_tips for each row execute function public._check_method();
 
 -- complete_booking had the tip methods written into it; make it use the list instead.
-do $$ declare d text; old text := $q$not in ('Card','Bank transfer','Other')$q$; new text := $q$= 'Cash' or not ((tip->>'method') = any ((select payment_methods from public.settings where id = 1)))$q$;
+do $$ declare d text; old text := $q$not in ('Card','Bank transfer','Other')$q$; new text := $q$= 'Cash' or not ((tip->>'method') = any (coalesce((select payment_methods from public.settings where id = 1), array[]::text[])))$q$;
 begin
   select pg_get_functiondef('public.complete_booking(uuid,text,jsonb)'::regprocedure) into d;
   if position('coalesce(tip->>''method'', '''') ' || old in d) > 0 then

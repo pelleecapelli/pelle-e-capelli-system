@@ -1,9 +1,9 @@
-import { state, fetchBookings, isFrontDesk, techName, worksOn } from '../store.js?v=202612112249';
-import { h, toast, errMsg, money, statusBadge, setKids, debounce } from '../ui.js?v=202612112249';
+import { state, fetchBookings, isFrontDesk, techName, worksOn } from '../store.js?v=202612140835';
+import { h, toast, errMsg, money, statusBadge, setKids, debounce } from '../ui.js?v=202612140835';
 import {
   todayKey, addDays, startOfWeek, dayRange, fmtDay, timeKey, minutesOf, minutesToTime, weekdayOf,
   layoutLanes, dateKey, WEEKDAYS, jobTotals,
-} from '../logic.js?v=202612112249';
+} from '../logic.js?v=202612140835';
 
 const PPM = 1.5; // pixels per minute (45px per half hour)
 
@@ -65,6 +65,11 @@ export async function mount(root) {
       });
     }
     const visible = S.bookings.filter(b => S.showInactive || !['Cancelled', 'No Show'].includes(b.status));
+    // a booking that belongs to no column shown (technician inactive, or no technician on its lines) gets an "Other" column so it never goes missing
+    if (S.mode === 'day' && S.tech === 'all') {
+      const lost = visible.filter(b => dateKey(new Date(b.start_at)) === S.date && !cols.some(c => c.match(b)));
+      if (lost.length) cols.push({ key: 'other', title: 'Other', sub: 'No technician column', off: false, date: S.date, match: b => lost.includes(b) });
+    }
 
     const gutter = h('div', { class: 'cal-gutter', style: `height:${height}px` },
       ...Array.from({ length: Math.floor((close - open) / 60) + 1 }, (_, i) => {
