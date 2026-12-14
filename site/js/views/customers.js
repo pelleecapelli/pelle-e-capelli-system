@@ -1,14 +1,15 @@
-import { state, listCustomers, updateCustomer, fetchCustomerBookings, techName, mergeCustomers } from '../store.js?v=202612141356';
-import { downloadXlsx } from '../xlsx.js?v=202612141356';
-import { h, toast, errMsg, money, debounce, openModal, statusBadge, setKids, flagBanner, confirmDialog } from '../ui.js?v=202612141356';
-import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612141356';
+import { state, listCustomers, updateCustomer, fetchCustomerBookings, techName, mergeCustomers } from '../store.js?v=202612141408';
+import { downloadXlsx } from '../xlsx.js?v=202612141408';
+import { h, toast, errMsg, money, debounce, openModal, statusBadge, setKids, flagBanner, confirmDialog, pager, pageSlice } from '../ui.js?v=202612141408';
+import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612141408';
 
 export async function mount(root) {
-  const S = { all: [], term: '', sort: 'recent', filter: 'All' };
+  const S = { all: [], term: '', sort: 'recent', filter: 'All', page: 1, size: 25, key: '' };
   const isManager = state.profile?.role === 'manager';
   const kpiBox = h('div', { class: 'kpis' });
   const chipBox = h('div', { class: 'jc-chips' });
   const tableBox = h('div', { class: 'table-wrap' });
+  const pagerBox = h('div', {});
   const count = h('span', { class: 'muted' });
 
   async function load() {
@@ -46,6 +47,8 @@ export async function mount(root) {
 
   function draw() {
     const rows = filtered();
+    const key = `${S.term}|${S.filter}|${S.sort}`; if (key !== S.key) { S.key = key; S.page = 1; }   // a new search, filter or sort starts at page 1
+    const shown = pageSlice(rows, S);
     count.textContent = `${rows.length} of ${S.all.length} customers`;
     const kp = (n, l) => h('div', { class: 'kpi' }, h('strong', {}, String(n)), h('span', {}, l));
     setKids(kpiBox, kp(S.all.length, 'Customers'), kp(S.all.filter(isNew).length, 'New in the last 30 days'),
@@ -53,7 +56,7 @@ export async function mount(root) {
     setKids(chipBox, Object.keys(FILTERS).map(f => h('button', { class: `jc-chip${S.filter === f ? ' on' : ''}`, onclick: () => { S.filter = f; draw(); } }, f, h('span', {}, String(S.all.filter(FILTERS[f]).length)))));
     tableBox.replaceChildren(h('table', { class: 'tbl clickable' },
       h('thead', {}, h('tr', {}, ['Customer', 'Phone', 'Tags', 'Notes', 'Visits', 'Services requested', 'Services rendered', 'Total spent', 'Last visit'].map((t, i) => h('th', { class: (i >= 4 && i <= 7 ? 'num' : '') + (i === 3 ? ' notes-col' : '') }, t)))),
-      h('tbody', {}, rows.length ? rows.map(c => h('tr', { class: c.blacklisted ? 'row-flag' : '', tabindex: 0, onclick: () => openCustomer(c), onkeydown: e => { if (e.key === 'Enter') openCustomer(c); } },
+      h('tbody', {}, rows.length ? shown.map(c => h('tr', { class: c.blacklisted ? 'row-flag' : '', tabindex: 0, onclick: () => openCustomer(c), onkeydown: e => { if (e.key === 'Enter') openCustomer(c); } },
         h('td', {}, h('strong', {}, c.name), c.blacklisted && c.blacklist_reason ? h('div', { class: 'flag-reason' }, `Blacklisted: ${c.blacklist_reason}`) : null, c.notes ? h('div', { class: 'cust-note-m' }, c.notes) : null),
         h('td', { class: 'nowrap' }, c.phone),
         h('td', { class: 'tags' }, tagsOf(c)),
@@ -64,6 +67,7 @@ export async function mount(root) {
         h('td', { class: 'num' }, money(c.stats.total_spent || 0, 0)),
         h('td', { class: 'nowrap' }, c.stats.last_visit ? fmtDay(dateKey(new Date(c.stats.last_visit)), { day: 'numeric', month: 'short', year: 'numeric' }) : '—')))
         : h('tr', {}, h('td', { colspan: 9, class: 'muted' }, 'No customers found.')))));
+    setKids(pagerBox, pager(rows.length, S, () => { draw(); tableBox.scrollIntoView({ block: 'start' }); }));
   }
 
   // Manager only: this customer is a duplicate. Find the one to keep by mobile number; bookings move there and this record is removed.
@@ -151,7 +155,7 @@ export async function mount(root) {
         cols: [['Name', '', 24], ['Phone'], ['Email', '', 26], ['Notes', '', 30], ['Visits', 'n'], ['Services requested', 'n'], ['Services rendered', 'n'], ['Total spent (AED)', 'm'], ['First visit', 'd'], ['Last visit', 'd'], ['Blacklisted'], ['Blacklist reason', '', 30]],
         rows: list.map(c => [c.name, c.phone, c.email, c.notes, c.stats.visits || 0, c.stats.services_requested || 0, c.stats.services_rendered || 0, c.stats.total_spent || 0, c.stats.first_visit || '', c.stats.last_visit || '', c.blacklisted ? 'Yes' : '', c.blacklist_reason || '']) }] }); } catch (e) { toast(errMsg(e), 'error'); } } }, 'Download Excel')),
     kpiBox, h('div', { class: 'row gap wrap' }, search, sort, count), chipBox,
-    tableBox);
+    tableBox, pagerBox);
   await load();
   return { refresh: load };
 }

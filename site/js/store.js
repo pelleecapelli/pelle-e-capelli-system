@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612141356';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612141356';
+import { CONFIG } from './config.js?v=202612141408';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612141408';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -353,7 +353,7 @@ export async function runBackup(confirmSaved) {
   else saveFile(json, jsonName);
   data.excelFailed = false;
   try {
-    const { backupWorkbook } = await import('./backupxls.js?v=202612141356');
+    const { backupWorkbook } = await import('./backupxls.js?v=202612141408');
     const buf = await (await backupWorkbook(data)).xlsx.writeBuffer();
     await new Promise(r => setTimeout(r, 400)); // some browsers drop a second download that starts in the same instant
     saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), xlsName);

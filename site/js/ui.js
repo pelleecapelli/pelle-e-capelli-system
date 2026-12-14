@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js?v=202612141356';
+import { CONFIG } from './config.js?v=202612141408';
 
 // Tiny DOM builder. Text is always inserted as text nodes (never innerHTML),
 // so customer names and notes can't inject markup.
@@ -181,3 +181,27 @@ export function categoryChips(cats, current, onPick) {
     h('button', { type: 'button', class: `jc-chip${current === c ? ' on' : ''}`, role: 'tab', 'aria-selected': String(current === c), onclick: () => onPick(c) }, c)));
 }
 export const categoriesOf = items => [...new Set(items.map(s => s.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+
+// ---- paging for long lists: P = { page, size }; the table design stays as it is ----
+export function pageSlice(rows, P) {
+  const pages = Math.max(1, Math.ceil(rows.length / P.size));
+  P.page = Math.min(Math.max(1, P.page), pages);
+  return rows.slice((P.page - 1) * P.size, P.page * P.size);
+}
+export function pager(total, P, onChange) {
+  const pages = Math.max(1, Math.ceil(total / P.size));
+  if (total <= 25) return null;
+  const go = n => { P.page = Math.min(Math.max(1, n), pages); onChange(); };
+  const btn = (label, n, { on = false, off = false } = {}) => h('button', { type: 'button', class: `btn pg-btn${on ? ' pg-on' : ''}`, disabled: off || on, 'aria-label': typeof label === 'number' ? `Page ${label}` : label, onclick: () => go(n) }, String(label));
+  const nums = new Set([1, pages, P.page - 1, P.page, P.page + 1]);
+  const list = [...nums].filter(n => n >= 1 && n <= pages).sort((a, b) => a - b);
+  const numEls = []; let prev = 0;
+  for (const n of list) { if (n - prev > 1) numEls.push(h('span', { class: 'pg-gap' }, '…')); numEls.push(btn(n, n, { on: n === P.page })); prev = n; }
+  const from = (P.page - 1) * P.size + 1, to = Math.min(total, P.page * P.size);
+  const size = h('select', { 'aria-label': 'Rows per page', onchange: () => { P.size = Number(size.value); P.page = 1; onChange(); } },
+    [25, 50, 100].map(n => h('option', { value: String(n), selected: n === P.size }, String(n))));
+  return h('div', { class: 'pager' },
+    h('span', { class: 'muted pg-info' }, `Showing ${from}–${to} of ${total}`),
+    h('div', { class: 'pg-nav' }, btn('‹ Previous', P.page - 1, { off: P.page === 1 }), h('span', { class: 'pg-nums' }, numEls), h('span', { class: 'pg-m' }, `Page ${P.page} of ${pages}`), btn('Next ›', P.page + 1, { off: P.page === pages })),
+    h('label', { class: 'pg-size muted' }, 'Rows ', size));
+}

@@ -594,3 +594,10 @@ h2.view-title, .kpi strong, .tips-big, .login-card h1, .brand { font-family: Geo
 .price-prop input[type=number] { width: 120px; } .price-prop input[type=text] { width: 100%; }
 .price-prop-row { display: grid; gap: .35rem; }
 .price-prop-box { margin-top: .35rem; background: #fff9ea; border: 1px solid #e8c779; border-radius: 8px; padding: .4rem .6rem; font-size: .82rem; }
+
+/* pager */
+.pager { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; margin: .9rem 0 .4rem; font-size: .9rem; }
+.pg-nav { display: flex; align-items: center; gap: .35rem; } .pg-nums { display: flex; align-items: center; gap: .35rem; }
+.pg-btn { min-width: 40px; padding: .35rem .7rem; } .pg-btn.pg-on { background: var(--accent); border-color: var(--accent); color: #fff; opacity: 1; } .pg-btn:disabled:not(.pg-on) { opacity: .45; cursor: default; }
+.pg-gap { color: var(--muted); } .pg-m { display: none; } .pg-size select { font: inherit; min-height: 36px; border: 1px solid #d6d1c4; border-radius: 8px; background: #fff; padding: 0 .4rem; }
+@media (max-width: 720px) { .pg-nums { display: none; } .pg-m { display: inline; } .pager { flex-direction: column; align-items: stretch; } .pg-nav { justify-content: space-between; } .pg-size, .pg-info { text-align: center; } .pg-nav .btn { flex: 0 0 auto; } }
