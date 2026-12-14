@@ -555,3 +555,24 @@ fieldset .check { width: auto; display: flex; }
 .tips-pin { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: .9rem 1.1rem; }
 .tips-pin.due { background: #fff4e5; border-color: #f1c27d; } .tips-pin .grow { flex: 1; } .tips-big { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 .tip-old { color: #b42318; font-weight: 700; }
+
+/* ===== v3: filters look like switches, buttons look like buttons ===== */
+/* selectors (period, view, tabs): a grey track with the chosen option raised in white */
+.range, .segmented, .pill-group .pill-row { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: #e9ebf3; border: 0; border-radius: 10px; overflow: visible; }
+.range .seg, .segmented .seg, .pill-row .seg { min-height: 34px; padding: .3rem .95rem; background: transparent; border: 0; border-radius: 8px; color: #4b5068; font-weight: 600; box-shadow: none; }
+.range .seg:hover, .segmented .seg:hover, .pill-row .seg:hover { background: rgba(255,255,255,.6); color: var(--ink); }
+.range .seg.active, .range .seg.active:hover, .segmented .seg.active, .segmented .seg.active:hover, .pill-row .seg.active, .pill-row .seg.active:hover { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(26,26,46,.22); }
+/* filter chips with counts: small soft pills, the chosen one dark */
+.chip, .jc-chip { min-height: 32px; padding: .2rem .75rem; background: #eef0f8; border: 0; border-radius: 999px; color: #3a4060; font-weight: 600; font-size: .85rem; }
+.chip:hover, .jc-chip:hover { background: #e2e5f2; }
+.chip.on, .chip.on:hover, .jc-chip.on, .jc-chip.on:hover, .rep-chips .chip.on { background: var(--navy); color: #fff; }
+.jc-chip span { background: rgba(26,26,46,.08); }
+/* buttons: squarer, dark outline, bold. Red = the main action */
+.btn { border: 1.5px solid var(--navy); border-radius: 6px; color: var(--navy); font-weight: 700; background: #fff; }
+.btn:hover { background: #f1f2f8; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); } .btn.primary:hover { background: var(--accent); }
+.btn.danger { background: #b42318; border-color: #b42318; color: #fff; } .btn.danger:hover { background: #b42318; filter: brightness(.95); }
+.btn.danger-ghost { border-color: #e0b4b0; color: #b42318; } .btn.danger-ghost:hover { background: #fdf0ef; }
+.btn:disabled { border-color: #cdd1de; color: #8a90a6; }
+/* room between a page's controls and the content under them */
+.row.gap.no-print, .jc-nav, .cal-listbar { margin-bottom: 1rem; }
