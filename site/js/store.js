@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612141100';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612141100';
+import { CONFIG } from './config.js?v=202612141109';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612141109';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -93,7 +93,8 @@ const BOOKING_SELECT = '*, booking_lines(*), customers(phone,email)';
 export async function fetchBookings({ from, to, technicianId } = {}) {
   const q = sb.from('bookings').select(BOOKING_SELECT).gte('start_at', from).lt('start_at', to).order('start_at');
   const rows = ok(await q);
-  return technicianId ? rows.filter(b => (b.booking_lines || []).some(l => l.technician_id === technicianId)) : rows;
+  // only bookings where this technician still has a live (not cancelled / moved away) service
+  return technicianId ? rows.filter(b => (b.booking_lines || []).some(l => l.technician_id === technicianId && l.status !== 'cancelled')) : rows;
 }
 export async function fetchBooking(id) {
   return ok(await sb.from('bookings').select(BOOKING_SELECT).eq('id', id).single());
@@ -350,7 +351,7 @@ export async function runBackup(confirmSaved) {
   else saveFile(json, jsonName);
   data.excelFailed = false;
   try {
-    const { backupWorkbook } = await import('./backupxls.js?v=202612141100');
+    const { backupWorkbook } = await import('./backupxls.js?v=202612141109');
     const buf = await (await backupWorkbook(data)).xlsx.writeBuffer();
     await new Promise(r => setTimeout(r, 400)); // some browsers drop a second download that starts in the same instant
     saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), xlsName);

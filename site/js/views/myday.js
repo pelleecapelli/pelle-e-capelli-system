@@ -1,7 +1,7 @@
-import { state, fetchBookings, setStatus, techName, addLine, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612141100';
-import { pickService } from '../picker.js?v=202612141100';
-import { h, toast, errMsg, openModal, confirmDialog, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612141100';
-import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612141100';
+import { state, fetchBookings, setStatus, techName, addLine, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612141109';
+import { pickService } from '../picker.js?v=202612141109';
+import { h, toast, errMsg, openModal, confirmDialog, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612141109';
+import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612141109';
 
 // "Service done": an optional note to reception first (e.g. which extras were done, or the price when it is not fixed)
 function finishDialog(b, onDone) {
@@ -37,8 +37,9 @@ export async function mount(root, { arg } = {}) {
 
   function draw() {
     dateLabel.textContent = fmtDay(S.date, { weekday: 'long', day: 'numeric', month: 'long' });
-    box.replaceChildren(...(S.list.length ? S.list.map(b => {
+    const cards = S.list.map(b => {
       const mine = (b.booking_lines || []).filter(l => l.technician_id === me && l.status === 'active');
+      if (!mine.length) return null;   // nothing of this booking is left for this technician
       const ready = (b.location === 'IS' && b.status === 'Arrived') || (b.location === 'HS' && b.status === 'Confirmed');
       return h('div', { class: `card job st-${b.status.toLowerCase().replace(/\s+/g, '-')}` },
         h('div', { class: 'row gap spread' }, h('strong', {}, `${timeKey(new Date(Math.min(...mine.map(l => +new Date(l.start_at)))))} · ${b.customer_name}`), statusBadge(b.status)),
@@ -52,7 +53,8 @@ export async function mount(root, { arg } = {}) {
             if (await confirmDialog(b.location === 'HS' ? 'Start now? Confirm you have arrived at the customer.' : 'Start the service?', 'Start')) act(() => setStatus(b.id, 'In Progress'), 'Started');
           } }, 'Start') : null,
           b.status === 'In Progress' ? h('button', { class: 'btn primary', onclick: () => finishDialog(b, load) }, 'Service done') : null));
-    }) : [h('p', { class: 'hint' }, 'Nothing booked for you on this day.')]));
+    }).filter(Boolean);
+    box.replaceChildren(...(cards.length ? cards : [h('p', { class: 'hint' }, 'Nothing booked for you on this day.')]));
   }
   const go = n => { S.date = addDays(S.date, n); load(); };
   root.replaceChildren(h('h2', { class: 'view-title' }, `My day · ${techName(me)}`),
