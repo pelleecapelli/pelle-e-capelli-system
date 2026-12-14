@@ -1,11 +1,11 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchBookings, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612141531';
-import { h, toast, errMsg, money, debounce, confirmDialog, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612141531';
+} from '../store.js?v=202612141539';
+import { h, toast, errMsg, money, debounce, confirmDialog, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612141539';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor, layoutLanes, dayRange,
-} from '../logic.js?v=202612141531';
+} from '../logic.js?v=202612141539';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
@@ -153,23 +153,26 @@ export async function mount(root, { arg } = {}) {
     const hours = []; for (let m = Math.ceil(open / 60) * 60; m <= close; m += 60) hours.push(m);
     const mine = new Map();
     for (const l of S.plan || []) { const a = mine.get(l.techId) || []; a.push(l); mine.set(l.techId, a); }
+    // technicians who can do at least one chosen service (and do home visits when it is a home booking); the others are faded
+    const svcIds = S.cart.flatMap(it => (it.type === 'service' ? [it.service.id] : it.parts.map(pt => pt.id)));
+    const skilled = t => !svcIds.length || (svcIds.some(id => state.techServices.get(t.id)?.has(id)) && (S.loc === 'IS' || t.does_home));
     const grid = `background-image:linear-gradient(90deg,#e4dfd2 1px,transparent 1px);background-size:${(60 / span) * 100}% 100%;background-position:${(((Math.ceil(open / 60) * 60) - open) / span) * 100}% 0`;
     const rows = techs.map(t => {
       const on = worksOn(t.id, S.date);
       const ex = (S.dayBookings || []).filter(b => (b.booking_lines || []).some(l => l.technician_id === t.id && l.status === 'active')).map(b => {
         const ls = b.booking_lines.filter(l => l.technician_id === t.id && l.status === 'active');
         const a = Math.min(...ls.map(l => +new Date(l.start_at))), z = Math.max(...ls.map(l => +new Date(l.end_at)));
-        return h('div', { class: 'sch-blk sch-ex', title: `${timeKey(new Date(a))}–${timeKey(new Date(z))} ${b.customer_name}: ${ls.map(l => l.name).join(', ')}`, style: `left:${pct(a)}%;width:${Math.max(pct(z) - pct(a), 1.5)}%` }, `${timeKey(new Date(a))} ${b.customer_name}`);
+        return h('div', { class: 'sch-blk sch-ex', title: `${timeKey(new Date(a))}–${timeKey(new Date(z))}`, style: `left:${pct(a)}%;width:${Math.max(pct(z) - pct(a), 1.5)}%` });
       });
-      const ours = (mine.get(t.id) || []).map(l => h('div', { class: 'sch-blk sch-new', title: `${timeKey(new Date(l.start))}–${timeKey(new Date(l.end))} ${l.name}`, style: `left:${pct(l.start)}%;width:${Math.max(pct(l.end) - pct(l.start), 1.5)}%` }, 'This booking'));
-      return h('div', { class: 'sch-row' }, h('div', { class: 'sch-name' }, t.name),
-        h('div', { class: `sch-lane${on ? '' : ' sch-off'}`, style: grid }, on ? null : h('span', { class: 'sch-offtxt' }, 'Off today'), ...ex, ...ours));
+      const ours = (mine.get(t.id) || []).map(l => h('div', { class: 'sch-blk sch-new', title: `${timeKey(new Date(l.start))}–${timeKey(new Date(l.end))} ${l.name}`, style: `left:${pct(l.start)}%;width:${Math.max(pct(l.end) - pct(l.start), 1.5)}%` }));
+      return h('div', { class: `sch-row${skilled(t) ? '' : ' sch-dim'}`, title: skilled(t) ? (on ? '' : 'Off today') : 'Not set up for the chosen services' }, h('div', { class: 'sch-name' }, t.name),
+        h('div', { class: `sch-lane${on ? '' : ' sch-off'}`, style: grid }, ...ex, ...ours));
     });
     setKids(sched, h('h4', { class: 'sch-title' }, `Schedule · ${fmtDayLong(S.date)}`),
       h('div', { class: 'sch-scroll' }, h('div', { class: 'sch' },
         h('div', { class: 'sch-axis' }, h('div', {}), h('div', { class: 'sch-hours' }, hours.map(m => h('span', { style: `left:${((m - open) / span) * 100}%` }, minutesToTime(m))))),
         ...rows)),
-      S.cart.length ? h('p', { class: 'hint' }, 'Green is this booking. Change the technician above and it moves to their row.') : null);
+      h('p', { class: 'hint sch-legend' }, h('span', { class: 'sch-key sch-new' }), ' This booking  ', h('span', { class: 'sch-key sch-ex' }), ' Booked  ', h('span', { class: 'sch-key sch-offkey' }), ' Off  ', S.cart.length ? '· Faded = not set up for the chosen services' : ''));
   }
 
   // ---- 4 services ----

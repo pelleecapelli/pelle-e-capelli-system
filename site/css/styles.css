@@ -626,3 +626,8 @@ td.acts { white-space: normal; } td.acts .btn, td.acts button { margin: .15rem .
 .sch-blk { position: absolute; top: 5px; bottom: 5px; border-radius: 6px; padding: 2px 6px; font-size: .72rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.7; }
 .sch-ex { background: #e7e4f6; color: #3d3a73; } .sch-new { background: #1f9d6b; color: #fff; font-weight: 600; box-shadow: 0 0 0 2px #1f9d6b55; z-index: 1; }
 .booking-grid > .col { min-width: 0; }
+
+.sch-row.sch-dim { opacity: .38; } .sch-row.sch-dim .sch-name { font-weight: 500; }
+.sch-blk { text-overflow: clip; } .sch-legend { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem; font-size: .8rem; }
+.sch-key { display: inline-block; width: 18px; height: 10px; border-radius: 3px; vertical-align: middle; position: static; margin-left: .5rem; box-shadow: none; }
+.sch-key.sch-offkey { background: repeating-linear-gradient(45deg, #ddd, #ddd 3px, #f3f3f3 3px, #f3f3f3 6px); }
