@@ -1,7 +1,7 @@
-import { state, listCustomers, updateCustomer, fetchCustomerBookings, techName, mergeCustomers } from '../store.js?v=202612140935';
-import { downloadXlsx } from '../xlsx.js?v=202612140935';
-import { h, toast, errMsg, money, debounce, openModal, statusBadge, setKids, flagBanner, confirmDialog } from '../ui.js?v=202612140935';
-import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612140935';
+import { state, listCustomers, updateCustomer, fetchCustomerBookings, techName, mergeCustomers } from '../store.js?v=202612140946';
+import { downloadXlsx } from '../xlsx.js?v=202612140946';
+import { h, toast, errMsg, money, debounce, openModal, statusBadge, setKids, flagBanner, confirmDialog } from '../ui.js?v=202612140946';
+import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612140946';
 
 export async function mount(root) {
   const S = { all: [], term: '', sort: 'recent', filter: 'All' };
@@ -31,7 +31,7 @@ export async function mount(root) {
 
   function filtered() {
     const t = S.term.trim().toLowerCase(), tk = phoneKey(S.term);
-    return S.all.filter(FILTERS[S.filter]).filter(c => !t || c.name.toLowerCase().includes(t) || (c.email || '').toLowerCase().includes(t) || (tk.length >= 3 && c.phone_norm.includes(tk)))
+    return S.all.filter(FILTERS[S.filter]).filter(c => !t || c.name.toLowerCase().includes(t) || (c.email || '').toLowerCase().includes(t) || (c.notes || '').toLowerCase().includes(t) || (tk.length >= 3 && c.phone_norm.includes(tk)))
       .sort(sorters[S.sort]);
   }
 
@@ -53,17 +53,18 @@ export async function mount(root) {
       kp(S.all.filter(c => daysSince(c.stats.last_visit) <= 30).length, 'Visited in the last 30 days'), kp(S.all.filter(isLapsed).length, 'Not seen in 60+ days'));
     setKids(chipBox, Object.keys(FILTERS).map(f => h('button', { class: `jc-chip${S.filter === f ? ' on' : ''}`, onclick: () => { S.filter = f; draw(); } }, f, h('span', {}, String(S.all.filter(FILTERS[f]).length)))));
     tableBox.replaceChildren(h('table', { class: 'tbl clickable' },
-      h('thead', {}, h('tr', {}, ['Customer', 'Phone', 'Tags', 'Visits', 'Services requested', 'Services rendered', 'Total spent', 'Last visit'].map((t, i) => h('th', { class: i >= 3 && i <= 6 ? 'num' : '' }, t)))),
+      h('thead', {}, h('tr', {}, ['Customer', 'Phone', 'Tags', 'Notes', 'Visits', 'Services requested', 'Services rendered', 'Total spent', 'Last visit'].map((t, i) => h('th', { class: (i >= 4 && i <= 7 ? 'num' : '') + (i === 3 ? ' notes-col' : '') }, t)))),
       h('tbody', {}, rows.length ? rows.map(c => h('tr', { class: c.blacklisted ? 'row-flag' : '', tabindex: 0, onclick: () => openCustomer(c), onkeydown: e => { if (e.key === 'Enter') openCustomer(c); } },
-        h('td', {}, h('strong', {}, c.name), c.blacklisted && c.blacklist_reason ? h('div', { class: 'flag-reason' }, `Blacklisted: ${c.blacklist_reason}`) : null),
+        h('td', {}, h('strong', {}, c.name), c.blacklisted && c.blacklist_reason ? h('div', { class: 'flag-reason' }, `Blacklisted: ${c.blacklist_reason}`) : null, c.notes ? h('div', { class: 'cust-note-m' }, c.notes) : null),
         h('td', { class: 'nowrap' }, c.phone),
         h('td', { class: 'tags' }, tagsOf(c)),
+        h('td', { class: 'notes-col', title: c.notes || '' }, c.notes ? h('div', { class: 'notes-clamp' }, c.notes) : h('span', { class: 'muted' }, '—')),
         h('td', { class: 'num' }, c.stats.visits || 0),
         h('td', { class: 'num' }, c.stats.services_requested || 0),
         h('td', { class: 'num' }, c.stats.services_rendered || 0),
         h('td', { class: 'num' }, money(c.stats.total_spent || 0, 0)),
         h('td', { class: 'nowrap' }, c.stats.last_visit ? fmtDay(dateKey(new Date(c.stats.last_visit)), { day: 'numeric', month: 'short', year: 'numeric' }) : '—')))
-        : h('tr', {}, h('td', { colspan: 8, class: 'muted' }, 'No customers found.')))));
+        : h('tr', {}, h('td', { colspan: 9, class: 'muted' }, 'No customers found.')))));
   }
 
   // Manager only: this customer is a duplicate. Find the one to keep by mobile number; bookings move there and this record is removed.

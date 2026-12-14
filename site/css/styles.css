@@ -541,3 +541,8 @@ fieldset .check { width: auto; display: flex; }
 @media (max-width: 900px) { .kpi5 { grid-template-columns: 1fr 1fr; } .dash-row.r21, .dash-row.r3 { grid-template-columns: 1fr; } }
 .dash-row.r2 { grid-template-columns: 1fr 1fr; } .dash-row .chart .cbar { fill: #3b4a8c; } .dash-row .chart-card { min-width: 0; }
 @media (max-width: 900px) { .dash-row.r2 { grid-template-columns: 1fr; } }
+
+/* customers: notes column */
+.notes-col { max-width: 300px; min-width: 180px; } .notes-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cust-note-m { display: none; }
+@media (max-width: 640px) { .notes-col { display: none; } .cust-note-m { display: block; color: var(--muted); font-size: .82rem; margin-top: .15rem; } }
