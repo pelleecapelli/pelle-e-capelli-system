@@ -1,7 +1,7 @@
 // Shared A4 landscape report layout (letterhead, key figures, tables, sign-off) used by the Reports page.
-import { h } from './ui.js?v=202612141625';
-import { CONFIG } from './config.js?v=202612141625';
-import { salonName, logoUrl } from './store.js?v=202612141625';
+import { h } from './ui.js?v=202612141629';
+import { CONFIG } from './config.js?v=202612141629';
+import { salonName, logoUrl } from './store.js?v=202612141629';
 
 export function printDoc({ title, subtitle, kpis = [], sections = [], note = '', fileName, signoff = false }) {
   const pr = document.getElementById('print-root');

@@ -1,11 +1,11 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchBookings, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612141625';
-import { h, toast, errMsg, money, debounce, confirmDialog, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612141625';
+} from '../store.js?v=202612141629';
+import { h, toast, errMsg, money, debounce, confirmDialog, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612141629';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor, layoutLanes, dayRange,
-} from '../logic.js?v=202612141625';
+} from '../logic.js?v=202612141629';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
@@ -260,35 +260,51 @@ export async function mount(root, { arg } = {}) {
     replan();
   }
 
-  // technician picker: a button that opens a searchable list (Auto first, then the technicians set up for the service)
+  // technician picker: a button that opens a dropdown with search (like the service picker); a full-screen page on the phone
+  let openTech = null; // closes whichever technician dropdown is open
+  document.addEventListener('click', e => { if (openTech && root.isConnected && e.target.isConnected && !openTech.wrap.contains(e.target)) openTech.close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && openTech) openTech.close(); });
   function techSelect(serviceId, current, onpick, planTech) {
     const svc = state.services.find(x => x.id === serviceId);
     const label = current ? techName(current) : planTech ? `Auto · ${techName(planTech)}` : 'Auto';
-    return h('button', { type: 'button', class: 'picker-btn tech-sel', 'aria-label': 'Technician', onclick: () => {
-      const list = state.technicians.filter(t => t.active && state.techServices.get(t.id)?.has(serviceId) && (S.loc === 'IS' || t.does_home));
+    const list = state.technicians.filter(t => t.active && state.techServices.get(t.id)?.has(serviceId) && (S.loc === 'IS' || t.does_home));
+    const q = h('input', { type: 'search', class: 'picker-search', placeholder: 'Search by name', 'aria-label': 'Search technician', autocomplete: 'off' });
+    const box = h('div', { class: 'tp-list' });
+    const panel = h('div', { class: 'picker-panel tp-panel', hidden: true });
+    const btn = h('button', { type: 'button', class: 'picker-btn tech-sel', 'aria-haspopup': 'listbox', 'aria-label': 'Technician' }, label);
+    const wrap = h('div', { class: 'tp-wrap' }, btn, panel);
+    const close = () => { panel.hidden = true; if (openTech?.wrap === wrap) openTech = null; };
+    const choose = v => { close(); onpick(v); replan(); };
+    const busy = t => {
       const a = toDate(S.date, S.time).getTime(), z = a + (svc?.duration_mins || 30) * 60000;
-      const busy = t => (S.dayBookings || []).some(b => (b.booking_lines || []).some(l => l.technician_id === t.id && l.status === 'active' && +new Date(l.start_at) < z && +new Date(l.end_at) > a));
-      const q = h('input', { type: 'search', placeholder: 'Search by name', 'aria-label': 'Search technician', autocomplete: 'off' });
-      const box = h('div', { class: 'tp-list' });
-      let close;
-      const choose = v => { close(); onpick(v); replan(); };
-      const row = (v, name, note, cls = '') => h('button', { type: 'button', class: `tp-row${v === (current || '') ? ' on' : ''}`, onclick: () => choose(v) },
-        h('span', {}, (v === (current || '') ? '✓ ' : '') + name), h('span', { class: `small ${cls}` }, note));
-      const draw = () => {
-        const f = q.value.trim().toLowerCase();
-        const hits = list.filter(t => t.name.toLowerCase().includes(f));
-        setKids(box,
-          f ? null : row('', 'Auto', 'system picks the first free'),
-          ...hits.map(t => { const bz = busy(t); return row(t.id, t.name, bz ? `busy at ${S.time}` : `free at ${S.time}`, bz ? 'tp-busy' : 'muted'); }),
-          hits.length ? null : h('p', { class: 'hint' }, `No technician matches "${q.value}".`),
-          h('p', { class: 'hint small' }, `Only technicians set up for this service are listed. ${f ? `${hits.length} of ${list.length} match.` : `${list.length} available.`}`));
-      };
-      q.addEventListener('input', draw);
-      q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const f = q.value.trim().toLowerCase(), t = list.find(x => x.name.toLowerCase().includes(f)); if (t) choose(t.id); else if (!f) choose(''); } });
-      draw();
-      close = openModal(`Technician · ${svc?.name || ''}`, h('div', { class: 'stack' }, q, box));
-      setTimeout(() => q.focus(), 50);
-    } }, label);
+      return (S.dayBookings || []).some(b => (b.booking_lines || []).some(l => l.technician_id === t.id && l.status === 'active' && +new Date(l.start_at) < z && +new Date(l.end_at) > a));
+    };
+    const row = (v, name, note, cls = '') => h('button', { type: 'button', class: `tp-row${v === (current || '') ? ' on' : ''}`, onclick: () => choose(v) },
+      h('span', {}, (v === (current || '') ? '✓ ' : '') + name), h('span', { class: `small ${cls}` }, note));
+    const draw = () => {
+      const f = q.value.trim().toLowerCase(), hits = list.filter(t => t.name.toLowerCase().includes(f));
+      setKids(box,
+        f ? null : row('', 'Auto', 'system picks the first free'),
+        ...hits.map(t => { const bz = busy(t); return row(t.id, t.name, bz ? `busy at ${S.time}` : `free at ${S.time}`, bz ? 'tp-busy' : 'muted'); }),
+        hits.length ? null : h('p', { class: 'hint' }, `No technician matches "${q.value}".`),
+        h('p', { class: 'hint small' }, `Only technicians set up for this service are listed. ${f ? `${hits.length} of ${list.length} match.` : `${list.length} available.`}`));
+    };
+    q.addEventListener('input', draw);
+    q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const f = q.value.trim().toLowerCase(), t = list.find(x => x.name.toLowerCase().includes(f)); if (t) choose(t.id); else if (!f) choose(''); } });
+    setKids(panel, h('div', { class: 'picker-top' }, h('strong', {}, `Technician · ${svc?.name || ''}`), h('button', { type: 'button', class: 'btn small', onclick: close }, 'Close')), q, box);
+    btn.addEventListener('click', () => {
+      if (!panel.hidden) return close();
+      openTech?.close();
+      q.value = ''; draw(); panel.hidden = false; openTech = { wrap, close };
+      // the table scrolls, so the dropdown is placed against the window instead of inside the cell
+      if (window.innerWidth > 640) {
+        const r = btn.getBoundingClientRect(), w = 300, left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+        const room = window.innerHeight - r.bottom - 12, up = room < 260 && r.top > room;
+        panel.style.cssText = `position:fixed;width:${w}px;left:${left}px;right:auto;${up ? `bottom:${window.innerHeight - r.top + 4}px;top:auto;max-height:${r.top - 12}px` : `top:${r.bottom + 4}px;max-height:${room}px`};overflow-y:auto`;
+      } else panel.style.cssText = '';
+      q.focus();
+    });
+    return wrap;
   }
 
   function renderCart() {
