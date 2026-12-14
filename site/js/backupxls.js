@@ -1,11 +1,11 @@
 // The readable half of the backup: one Excel workbook with a sheet per table.
 // Codes are replaced by names (technician, service, customer, booking, staff member) and times are shown in Abu Dhabi time.
-import { buildXlsx } from './xlsx.js?v=202612141045';
+import { buildXlsx } from './xlsx.js?v=202612141100';
 
 const SHEETS = { settings: 'Settings', areas: 'Areas', technicians: 'Technicians', services: 'Services', combos: 'Combos', combo_items: 'Combo items', technician_services: 'Technician skills',
   customers: 'Customers', bookings: 'Bookings', booking_lines: 'Booking services', booking_events: 'Booking history', booking_notes: 'Booking notes', booking_payments: 'Payments',
   booking_tips: 'Tips', booking_refunds: 'Refunds', tip_payouts: 'Tip payouts', daily_closes: 'Day closes', commission_rules: 'Commission rules', salon_targets: 'Salon targets',
-  roster_overrides: 'Days off', profiles: 'Staff', audit_log: 'Audit log' };
+  roster_overrides: 'Days off', customer_phones: 'Other phone numbers', profiles: 'Staff', audit_log: 'Audit log' };
 const INTS = /(^|_)(mins|qty|position|slot|minutes|days|day_no|group_no|no|count)($|_)/;
 const LABELS = { price_is: 'Price in salon', price_hs: 'Price at home', discount_pct: 'Discount %', working_days: 'Working days' };
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

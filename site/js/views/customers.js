@@ -1,7 +1,7 @@
-import { state, listCustomers, updateCustomer, fetchCustomerBookings, techName, mergeCustomers } from '../store.js?v=202612141045';
-import { downloadXlsx } from '../xlsx.js?v=202612141045';
-import { h, toast, errMsg, money, debounce, openModal, statusBadge, setKids, flagBanner, confirmDialog } from '../ui.js?v=202612141045';
-import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612141045';
+import { state, listCustomers, updateCustomer, fetchCustomerBookings, techName, mergeCustomers } from '../store.js?v=202612141100';
+import { downloadXlsx } from '../xlsx.js?v=202612141100';
+import { h, toast, errMsg, money, debounce, openModal, statusBadge, setKids, flagBanner, confirmDialog } from '../ui.js?v=202612141100';
+import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612141100';
 
 export async function mount(root) {
   const S = { all: [], term: '', sort: 'recent', filter: 'All' };
@@ -31,7 +31,7 @@ export async function mount(root) {
 
   function filtered() {
     const t = S.term.trim().toLowerCase(), tk = phoneKey(S.term);
-    return S.all.filter(FILTERS[S.filter]).filter(c => !t || c.name.toLowerCase().includes(t) || (c.email || '').toLowerCase().includes(t) || (c.notes || '').toLowerCase().includes(t) || (tk.length >= 3 && c.phone_norm.includes(tk)))
+    return S.all.filter(FILTERS[S.filter]).filter(c => !t || c.name.toLowerCase().includes(t) || (c.email || '').toLowerCase().includes(t) || (c.notes || '').toLowerCase().includes(t) || (tk.length >= 3 && (c.phone_norm.includes(tk) || (c.alts || []).some(a => a.phone_norm.includes(tk)))))
       .sort(sorters[S.sort]);
   }
 
@@ -74,9 +74,9 @@ export async function mount(root) {
     const draw = () => {
       const t = digits(term.value);
       if (t.length < 4) { results.replaceChildren(h('p', { class: 'hint' }, 'Type at least 4 digits.')); return; }
-      const found = S.all.filter(x => x.id !== c.id && digits(x.phone).includes(t)).slice(0, 8);
+      const found = S.all.filter(x => x.id !== c.id && (digits(x.phone).includes(t) || (x.alts || []).some(a => digits(a.phone).includes(t)))).slice(0, 8);
       results.replaceChildren(...(found.length ? found.map(k => h('button', { class: 'btn', type: 'button', style: 'text-align:left', onclick: async () => {
-        if (!await confirmDialog(`Merge ${c.name} (${c.phone}) into ${k.name} (${k.phone})? All bookings move to ${k.name}, ${c.name} is removed, and the number ${c.phone} is kept in the notes. This cannot be undone.`, 'Merge', true)) return;
+        if (!await confirmDialog(`Merge ${c.name} (${c.phone}) into ${k.name} (${k.phone})? All bookings move to ${k.name}, ${c.name} is removed, and the number ${c.phone} stays with ${k.name} (searching it finds ${k.name}). If ${c.name} is blacklisted, the flag moves too. This cannot be undone.`, 'Merge', true)) return;
         try { const n = await mergeCustomers(k.id, c.id); toast(`Merged. ${n} booking(s) moved`, 'success'); closeM(); closeParent(); load(); } catch (e) { toast(errMsg(e), 'error'); }
       } }, `${k.name} · ${k.phone} · ${k.stats?.visits || 0} visits`)) : [h('p', { class: 'hint' }, 'No other customer has that number.')]));
     };
@@ -100,6 +100,7 @@ export async function mount(root) {
       h('div', { class: 'grid2' },
         h('label', { class: 'field' }, h('span', {}, 'Name'), name),
         h('label', { class: 'field' }, h('span', {}, 'Email'), email)),
+      (c.alts || []).length ? h('p', { class: 'hint' }, `Other numbers: ${c.alts.map(a => a.phone).join(', ')}`) : null,
       h('label', { class: 'field' }, h('span', {}, `Notes (${c.phone})`), notes),
       flagBox,
       isManager ? h('div', {}, h('button', { class: 'btn small', type: 'button', onclick: () => mergeDialog(c, () => closeCust()) }, 'This is a duplicate: merge into another customer…')) : null,

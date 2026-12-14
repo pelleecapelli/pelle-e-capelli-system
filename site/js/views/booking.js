@@ -1,11 +1,11 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchBookings, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612141045';
-import { h, toast, errMsg, money, debounce, confirmDialog, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612141045';
+} from '../store.js?v=202612141100';
+import { h, toast, errMsg, money, debounce, confirmDialog, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612141100';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor, layoutLanes, dayRange,
-} from '../logic.js?v=202612141045';
+} from '../logic.js?v=202612141100';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
@@ -40,6 +40,7 @@ export async function mount(root, { arg } = {}) {
       custBadge.hidden = false;
       setKids(custBadge,
         h('strong', {}, `Returning customer · ${st.visits || 0} visit${st.visits === 1 ? '' : 's'}`),
+        c.viaOld ? ` · found by an old number, main number ${c.phone}` : '',
         st.last_visit ? ` · last visit ${fmtDateTime(st.last_visit)}` : '',
         st.total_spent ? ` · spent ${money(st.total_spent, 0)}` : '',
         st.no_shows ? ` · ${st.no_shows} no-show${st.no_shows > 1 ? 's' : ''}` : '',

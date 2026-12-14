@@ -66,8 +66,8 @@ A free Supabase project is paused after about a week without use; opening the ap
 - Never paste the secret / service_role key or database password into the repo, a chat, or an email.
 - Staff passwords are only ever known to the staff member and the manager who set them.
 
-## Controls (Patches 13 to 18)
-Run in this order in Supabase → SQL Editor, before reloading the site: `patch_13_dashboard_extra.sql`, `patch_14_audit_log.sql`, `patch_15_reassign.sql`, `patch_16_close_controls.sql`, `patch_17_reports_merge_backup.sql`, `patch_18_audit_grant.sql`. Each is safe to run twice.
+## Controls (Patches 13 to 19)
+Run in this order in Supabase → SQL Editor, before reloading the site: `patch_13_dashboard_extra.sql`, `patch_14_audit_log.sql`, `patch_15_reassign.sql`, `patch_16_close_controls.sql`, `patch_17_reports_merge_backup.sql`, `patch_18_audit_grant.sql`, `patch_19_merge_fixes.sql`. Each is safe to run twice.
 
 **Login lockout (Supabase setting, not part of the app):** Supabase dashboard → Authentication → Rate Limits (and Attack Protection / CAPTCHA where your plan offers it) to limit repeated sign-in attempts.
 

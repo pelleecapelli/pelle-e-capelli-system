@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612141045';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612141045';
+import { CONFIG } from './config.js?v=202612141100';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612141100';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -104,6 +104,7 @@ export async function searchBookings(term) {
   let ids = [];
   if (digits.length >= 3) { // mobile number: find the customers first (staff only), then their bookings
     try { ids = ok(await sb.from('customers').select('id').ilike('phone_norm', `%${phoneKey(digits)}%`).limit(50)).map(c => c.id); } catch { ids = []; }
+    try { const a = await sb.from('customer_phones').select('customer_id').ilike('phone_norm', `%${phoneKey(digits)}%`).limit(50); ids = [...new Set([...ids, ...(a.data || []).map(x => x.customer_id)])]; } catch { /* patch not applied yet */ }
   }
   const conds = [`ref.ilike.%${t}%`, `customer_name.ilike.%${t}%`];
   if (ids.length) conds.push(`customer_id.in.(${ids.join(',')})`);
@@ -155,10 +156,16 @@ export async function setStatus(id, status, reason = null) {
 export async function findCustomerByPhone(phone) {
   const key = phoneKey(phone);
   if (key.length < 7) return null;
-  const c = ok(await sb.from('customers').select('*').eq('phone_norm', key).maybeSingle());
+  let c = ok(await sb.from('customers').select('*').eq('phone_norm', key).maybeSingle()), viaOld = null;
+  if (!c) {   // a number that was merged into another customer (Patch 19)
+    try {
+      const a = await sb.from('customer_phones').select('customer_id, phone').eq('phone_norm', key).maybeSingle();
+      if (a.data) { c = ok(await sb.from('customers').select('*').eq('id', a.data.customer_id).maybeSingle()); viaOld = a.data.phone; }
+    } catch { /* patch not applied yet */ }
+  }
   if (!c) return null;
   const stats = ok(await sb.from('customer_stats').select('*').eq('customer_id', c.id).maybeSingle());
-  return { ...c, stats };
+  return { ...c, stats, viaOld };
 }
 export async function listCustomers() {
   const [cs, st] = await Promise.all([
@@ -166,7 +173,9 @@ export async function listCustomers() {
     sb.from('customer_stats').select('*').limit(5000),
   ]);
   const stats = new Map(ok(st).map(s => [s.customer_id, s]));
-  return ok(cs).map(c => ({ ...c, stats: stats.get(c.id) || {} }));
+  const alts = new Map();   // other numbers of a customer (Patch 19); none if the patch is not applied yet
+  try { const a = await sb.from('customer_phones').select('customer_id, phone, phone_norm').limit(5000); for (const x of a.data || []) alts.set(x.customer_id, [...(alts.get(x.customer_id) || []), x]); } catch { /* patch not applied yet */ }
+  return ok(cs).map(c => ({ ...c, stats: stats.get(c.id) || {}, alts: alts.get(c.id) || [] }));
 }
 export async function updateCustomer(id, patch) {
   return ok(await sb.from('customers').update(patch).eq('id', id).select().single());
@@ -243,7 +252,7 @@ export async function fetchClose(day) { const { data } = await sb.from('daily_cl
 const BACKUP_TABLES = [['settings', ['id']], ['areas', ['id']], ['technicians', ['id']], ['services', ['id']], ['combos', ['id']], ['combo_items', ['combo_id', 'service_id']],
   ['technician_services', ['technician_id', 'service_id']], ['customers', ['id']], ['bookings', ['id']], ['booking_lines', ['id']], ['booking_events', ['id']], ['booking_notes', ['id']],
   ['booking_payments', ['id']], ['booking_tips', ['id']], ['booking_refunds', ['id']], ['tip_payouts', ['id']], ['daily_closes', ['day']], ['commission_rules', ['id']],
-  ['salon_targets', ['id']], ['roster_overrides', ['id']], ['profiles', ['user_id']], ['audit_log', ['id']]];
+  ['salon_targets', ['id']], ['roster_overrides', ['id']], ['customer_phones', ['phone_norm']], ['profiles', ['user_id']], ['audit_log', ['id']]];
 export async function exportBackup() {
   const out = { exported_at: new Date().toISOString(), tables: {}, skipped: [] };
   for (const [t, order] of BACKUP_TABLES) {
@@ -341,7 +350,7 @@ export async function runBackup(confirmSaved) {
   else saveFile(json, jsonName);
   data.excelFailed = false;
   try {
-    const { backupWorkbook } = await import('./backupxls.js?v=202612141045');
+    const { backupWorkbook } = await import('./backupxls.js?v=202612141100');
     const buf = await (await backupWorkbook(data)).xlsx.writeBuffer();
     await new Promise(r => setTimeout(r, 400)); // some browsers drop a second download that starts in the same instant
     saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), xlsName);
