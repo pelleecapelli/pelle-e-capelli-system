@@ -689,3 +689,7 @@ td.acts { white-space: normal; } td.acts .btn, td.acts button { margin: .15rem .
   .login-rule { margin-top: .8rem; } .login-place { display: none; }
   .login-side { place-items: start center; padding: 1.8rem 1.4rem; }
 }
+
+/* date navigation rows wrap on narrow screens instead of widening the page */
+.jc-nav { flex-wrap: wrap; } .jc-date { white-space: normal; }
+@media (max-width: 640px) { .jc-date { flex-basis: 100%; margin-left: 0; } }
