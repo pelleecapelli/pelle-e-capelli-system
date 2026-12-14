@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612141140';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612141140';
+import { CONFIG } from './config.js?v=202612141152';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612141152';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -211,6 +211,7 @@ export const resolveBookingNote = id => rpc('resolve_booking_note', { p_note: id
 export async function openNoteBookingIds() { try { return new Set(ok(await sb.from('booking_notes').select('booking_id').is('resolved_at', null)).map(r => r.booking_id)); } catch { return new Set(); } }
 export const addLine = (bookingId, serviceId, qty = 1, techId = null, reason = null) => rpc('add_line', { p_booking: bookingId, p_service: serviceId, p_qty: qty, p_tech: techId, p_reason: reason });
 export const confirmLine = (id, accept = true, reason = null) => rpc('confirm_line', { p_line: id, p_accept: accept, p_reason: reason });
+export const proposePrice = (id, price, reason) => rpc('propose_price', { p_line: id, p_price: price, p_reason: reason || null });
 export const setLinePrice = (id, price, reason) => rpc('set_line_price', { p_line: id, p_price: price, p_reason: reason || null });
 export const cancelLine = (id, reason, whole = false) => rpc('cancel_line', { p_line: id, p_reason: reason, p_whole: whole });
 export const requestDiscount = (id, pct, reason, note = null) => rpc('request_discount', { p_booking: id, p_pct: pct, p_reason: reason, p_note: note });
@@ -351,7 +352,7 @@ export async function runBackup(confirmSaved) {
   else saveFile(json, jsonName);
   data.excelFailed = false;
   try {
-    const { backupWorkbook } = await import('./backupxls.js?v=202612141140');
+    const { backupWorkbook } = await import('./backupxls.js?v=202612141152');
     const buf = await (await backupWorkbook(data)).xlsx.writeBuffer();
     await new Promise(r => setTimeout(r, 400)); // some browsers drop a second download that starts in the same instant
     saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), xlsName);

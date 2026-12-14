@@ -1,10 +1,10 @@
 import {
   state, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund, reassignLine,
-} from '../store.js?v=202612141140';
-import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612141140';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612141140';
-import { pickService } from '../picker.js?v=202612141140';
+} from '../store.js?v=202612141152';
+import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612141152';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612141152';
+import { pickService } from '../picker.js?v=202612141152';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -84,8 +84,8 @@ async function detail(root, id) {
 
   function priceDialog(l) {
     const qty = l.qty > 1 ? ` (per unit, ×${l.qty})` : '';
-    const price = h('input', { type: 'number', min: l.list_price, step: '0.01', value: l.price });
-    const reason = h('input', { type: 'text', maxlength: 80, placeholder: 'Reason, e.g. longer hair (needed if above the starting price)', value: l.price_reason || '' });
+    const price = h('input', { type: 'number', min: l.list_price, step: '0.01', value: !l.price_confirmed && l.proposed_price != null ? l.proposed_price : l.price });
+    const reason = h('input', { type: 'text', maxlength: 80, placeholder: 'Reason, e.g. longer hair (needed if above the starting price)', value: l.price_reason || (!l.price_confirmed ? l.proposed_reason || '' : '') });
     asPrompt(`Final price — ${l.name}`, h('div', { class: 'stack' },
       h('p', { class: 'muted' }, `Starting price ${money(l.list_price)}${qty}. The final price cannot be lower. Leave it as it is if the customer pays the starting price.`),
       h('label', {}, 'Final price (AED)', price), h('label', {}, 'Reason', reason)),
@@ -234,7 +234,10 @@ async function detail(root, id) {
     const rows = lines.map(l => {
       const cancelled = l.status === 'cancelled';
       const acts = [];
-      if (!cancelled && l.confirmed && l.price_type === 'from' && !l.combo_id && front && open) acts.push(btn(l.price_confirmed ? 'Edit price' : 'Set price', l.price_confirmed ? 'small' : 'small primary', () => priceDialog(l)));
+      if (!cancelled && l.confirmed && l.price_type === 'from' && !l.combo_id && front && open) {
+        if (!l.price_confirmed && l.proposed_price != null) acts.push(btn(`Accept ${money(l.proposed_price)}`, 'small primary', () => act(() => setLinePrice(l.id, Number(l.proposed_price), l.proposed_reason || ''), 'Final price confirmed')), btn('Change price', 'small', () => priceDialog(l)));
+        else acts.push(btn(l.price_confirmed ? 'Edit price' : 'Set price', l.price_confirmed ? 'small' : 'small primary', () => priceDialog(l)));
+      }
       if (!cancelled && !l.confirmed && front && open) acts.push(btn('Confirm', 'small primary', () => act(() => confirmLine(l.id, true), 'Extra confirmed')), btn('Reject', 'small danger-ghost', () => rejectExtra(l)));
       const autoExtra = !cancelled && l.confirmed && l.kind === 'additional' && l.reported_by === 'technician' && !completed;
       if (autoExtra && front) acts.push(btn('Reject', 'small danger-ghost', () => rejectExtra(l)));
@@ -243,6 +246,8 @@ async function detail(root, id) {
       return h('tr', { class: `${cancelled ? 'line-cancelled' : ''}${(autoExtra || (!l.confirmed && !cancelled)) ? ' line-review' : ''}` },
         h('td', {}, `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`, h('div', { class: 'muted small' }, `${l.code}${l.combo_code ? ` · combo ${l.combo_code}` : ''}${l.kind === 'additional' ? ' · extra' : ''}`, l.added_at_arrival ? h('span', { class: 'tag-arrival' }, 'Added at arrival') : null),
           cancelled ? h('div', { class: 'small error' }, `Cancelled: ${l.cancel_reason}`) : null,
+          !cancelled && !l.price_confirmed && l.proposed_price != null ? h('div', { class: 'price-prop-box' }, h('strong', {}, `Proposed by ${techName(l.technician_id)}: ${money(l.proposed_price)}`), ` (starting price ${money(l.list_price)})`, l.proposed_reason ? h('div', {}, `Reason: ${l.proposed_reason}`) : null) : null,
+          !cancelled && l.price_confirmed && l.proposed_price != null && Number(l.proposed_price) !== Number(l.price) ? h('div', { class: 'small muted' }, `${techName(l.technician_id)} proposed ${money(l.proposed_price)}`) : null,
           !l.confirmed && !cancelled ? h('div', { class: 'small flag' }, 'Reported by technician — needs confirming') : null,
           autoExtra ? h('div', { class: 'small flag' }, 'Added by the technician — counted in the total, please review') : null),
         h('td', {}, techName(l.technician_id)), h('td', { class: 'nowrap' }, `${timeKey(new Date(l.start_at))}–${timeKey(new Date(l.end_at))}`),

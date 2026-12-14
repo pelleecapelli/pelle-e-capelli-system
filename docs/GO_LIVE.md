@@ -66,8 +66,8 @@ A free Supabase project is paused after about a week without use; opening the ap
 - Never paste the secret / service_role key or database password into the repo, a chat, or an email.
 - Staff passwords are only ever known to the staff member and the manager who set them.
 
-## Controls (Patches 13 to 20)
-Run in this order in Supabase → SQL Editor, before reloading the site: `patch_13_dashboard_extra.sql`, `patch_14_audit_log.sql`, `patch_15_reassign.sql`, `patch_16_close_controls.sql`, `patch_17_reports_merge_backup.sql`, `patch_18_audit_grant.sql`, `patch_19_merge_fixes.sql`, `patch_20_extras_rules.sql`. Each is safe to run twice.
+## Controls (Patches 13 to 21)
+Run in this order in Supabase → SQL Editor, before reloading the site: `patch_13_dashboard_extra.sql`, `patch_14_audit_log.sql`, `patch_15_reassign.sql`, `patch_16_close_controls.sql`, `patch_17_reports_merge_backup.sql`, `patch_18_audit_grant.sql`, `patch_19_merge_fixes.sql`, `patch_20_extras_rules.sql`, `patch_21_propose_price.sql`. Each is safe to run twice.
 
 **Login lockout (Supabase setting, not part of the app):** Supabase dashboard → Authentication → Rate Limits (and Attack Protection / CAPTCHA where your plan offers it) to limit repeated sign-in attempts.
 
@@ -76,3 +76,5 @@ Run in this order in Supabase → SQL Editor, before reloading the site: `patch_
 **Backups:** one button (Setup → Salon settings → Backup) downloads a .json file (used to restore) and a readable Excel workbook. It is recorded in the Audit log only after the .json file is really saved. Supabase's own automatic backups depend on your plan (Pro and above keep daily backups; the free plan does not). Check Database → Backups in the dashboard.
 
 **Who changes services (Patch 20):** before the technician starts (Confirmed or Arrived) reception or the manager uses Edit booking. After the technician presses Start, only the technician adds extras and reception or the manager confirms or rejects them (a rejection needs a reason and is shown to the technician). The manager can add an extra only with a reason, recorded in the Audit log. A service that still has to be done becomes its own booking: "Book another service" on the job card. Dry-run check: add a service at arrival, see it marked for the technician in the Start window, add an extra as the technician, reject one with a reason.
+
+**Final price of "from" services (Patch 21):** in the Service done window the technician proposes the final price (not below the starting price, with a reason if higher). Reception sees "Proposed by ..." and presses Accept or Change price. Nothing counts toward totals or commission until reception confirms. Dry-run check: propose a higher price, accept it, then complete the card.
