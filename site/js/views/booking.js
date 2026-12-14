@@ -1,17 +1,26 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchBookings, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612141603';
-import { h, toast, errMsg, money, debounce, confirmDialog, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612141603';
+} from '../store.js?v=202612141620';
+import { h, toast, errMsg, money, debounce, confirmDialog, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612141620';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor, layoutLanes, dayRange,
-} from '../logic.js?v=202612141603';
+} from '../logic.js?v=202612141620';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
   const S = { cart: [], loc: 'IS', date: todayKey(), time: '10:00', customer: null, busy: false, blocks: [], plan: null, alts: [], reason: '', editing: null };
   const pre = state.prefill; state.prefill = null;
-  if (pre) { S.date = pre.date || S.date; S.time = pre.time || S.time; }
+  // opening hours come from Setup, never a fixed time. A slot that has already started is not offered for a new booking.
+  const stepMin = () => state.settings.slot_minutes || 30;
+  const slotPast = (date, t) => !S.editing && toDate(date, t).getTime() + stepMin() * 60000 <= Date.now();
+  function startFor(date) {
+    const open = minutesOf(state.settings.open_time), close = minutesOf(state.settings.close_time);
+    for (let m = open; m < close; m += stepMin()) { const t = minutesToTime(m); if (!slotPast(date, t)) return t; }
+    return minutesToTime(open);
+  }
+  S.time = startFor(S.date);
+  if (pre) { S.date = pre.date || S.date; S.time = pre.time || startFor(pre.date || S.date); }
 
   const field = (label, el) => h('label', { class: 'field' }, h('span', {}, label), el);
 
@@ -73,7 +82,7 @@ export async function mount(root, { arg } = {}) {
   }
 
   // ---- 3 date & time ----
-  const dateInput = h('input', { type: 'date', value: S.date, min: todayKey(), onchange: () => { S.date = dateInput.value || todayKey(); S.pickFirst = true; replan(); } });
+  const dateInput = h('input', { type: 'date', value: S.date, min: todayKey(), onchange: () => { S.date = dateInput.value || todayKey(); S.time = startFor(S.date); S.pickFirst = true; replan(); } });
   // time picker: a grid of slot buttons (taken times are greyed out once services are chosen)
   const slotGrid = h('div', { class: 'time-grid', role: 'group', 'aria-label': 'Start time' });
   function drawSlots() {
@@ -81,8 +90,8 @@ export async function mount(root, { arg } = {}) {
     const btns = [];
     for (let m = open; m < close; m += step) {
       const t = minutesToTime(m);
-      const free = S.free ? S.free.has(t) : true;
-      btns.push(h('button', { type: 'button', class: `time-btn${t === S.time ? ' active' : ''}${free ? '' : ' taken'}`, title: free ? '' : 'Not available for these services',
+      const past = slotPast(S.date, t), free = !past && (S.free ? S.free.has(t) : true);
+      btns.push(h('button', { type: 'button', class: `time-btn${t === S.time ? ' active' : ''}${free ? '' : ' taken'}`, title: past ? 'This time has passed' : free ? '' : 'Not available for these services',
         onclick: () => { S.time = t; replan(); } }, t));
     }
     setKids(slotGrid, ...btns);
@@ -93,7 +102,7 @@ export async function mount(root, { arg } = {}) {
   const whenBtn = h('button', { type: 'button', class: 'picker-btn when-btn', onclick: () => openWhen() });
   const whenNote = h('div', { class: 'when-note' });
   // date next to the start time, and the day's schedule right under the services (the same date as the pop-up)
-  const dateInline = h('input', { type: 'date', value: S.date, min: todayKey(), 'aria-label': 'Date', onchange: () => { S.date = dateInline.value || todayKey(); S.pickFirst = true; replan(); } });
+  const dateInline = h('input', { type: 'date', value: S.date, min: todayKey(), 'aria-label': 'Date', onchange: () => { S.date = dateInline.value || todayKey(); S.time = startFor(S.date); S.pickFirst = true; replan(); } });
   const sched = h('div', { class: 'sched' });
   function updateWhen() {
     whenBtn.textContent = `🕒  ${S.time}  —  see free times`;
@@ -358,7 +367,7 @@ export async function mount(root, { arg } = {}) {
       S.free = new Set();
       for (let m = minutesOf(state.settings.open_time); m < minutesOf(state.settings.close_time); m += state.settings.slot_minutes) {
         const { lines, end } = expandCart(S.cart, S.loc, toDate(S.date, minutesToTime(m)).getTime());
-        if (end <= closeMs && assignTechnicians(lines, ctx2).ok) S.free.add(minutesToTime(m));
+        if (!slotPast(S.date, minutesToTime(m)) && end <= closeMs && assignTechnicians(lines, ctx2).ok) S.free.add(minutesToTime(m));
       }
     }
     if (S.pickFirst && S.free && S.free.size && !S.free.has(S.time)) { S.time = [...S.free][0]; S.pickFirst = false; return replan(); }
@@ -399,13 +408,14 @@ export async function mount(root, { arg } = {}) {
     if (S.loc === 'HS' && (!area.value || !building.value.trim() || !unit.value.trim())) missing.push('home address');
     const row = (k, v) => h('div', { class: 'sum-row' }, h('span', { class: 'muted' }, k), h('span', {}, v));
     const endMs = S.plan ? Math.max(...S.plan.map(l => l.end)) : null;
+    const explicit = new Set(S.cart.flatMap(it => (it.type === 'service' ? [it.techId] : Object.values(it.techIds || {}))).filter(Boolean));
     setKids(summary,
       h('h3', {}, S.editing ? `Edit ${S.editing.ref}` : 'Booking summary'),
       row('Customer', `${first.value.trim()} ${last.value.trim()}`.trim() || '—'),
       row('Where', S.loc === 'HS' ? 'Home service' : 'In salon'),
       row('Date', fmtDayLong(S.date)),
       row('Time', endMs ? `${S.time} – ${timeKey(new Date(endMs))}` : S.time),
-      ...(S.plan ? [...new Set(S.plan.map(l => l.techId))].map(id => row('Technician', techName(id))) : []),
+      ...(S.plan ? [...new Set(S.plan.map(l => l.techId))].map(id => row('Technician', explicit.has(id) ? techName(id) : `${techName(id)} (auto)`)) : []),
       h('hr'),
       row('Subtotal', money(t.sub)), row(`VAT ${Math.round(state.settings.vat_rate * 100)}%`, money(t.vat)),
       h('div', { class: 'sum-row total' }, h('span', {}, 'Estimated total'), h('span', {}, money(t.total))),
@@ -418,6 +428,7 @@ export async function mount(root, { arg } = {}) {
 
   async function submit() {
     if (S.busy) return;
+    if (!S.editing && slotPast(S.date, S.time)) { toast('That time has already passed. Pick a time from now on.', 'error'); return; }
     S.busy = true; renderSummary();
     try {
       const f = {
