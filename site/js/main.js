@@ -1,8 +1,8 @@
-import { CONFIG } from './config.js?v=202612141015';
-const BUILD = '202612141015'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce, openModal } from './ui.js?v=202612141015';
-import { icon } from './icons.js?v=202612141015';
-import { todayKey, weekdayOf } from './logic.js?v=202612141015';
+import { CONFIG } from './config.js?v=202612141022';
+const BUILD = '202612141022'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce, openModal } from './ui.js?v=202612141022';
+import { icon } from './icons.js?v=202612141022';
+import { todayKey, weekdayOf } from './logic.js?v=202612141022';
 
 const ROUTES = {
   dashboard: { label: 'Dashboard',   icon: 'dashboard', roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },
@@ -192,7 +192,7 @@ async function backupBanner() {
     try {
       const data = await store.runBackup();
       lsSet('backup-done', today); box.replaceChildren();
-      toast(data.skipped.length ? `Backup saved (some tables were not readable: ${data.skipped.join(', ')})` : 'Backup saved. Keep the file somewhere safe.', 'success');
+      toast(store.backupMessage(data), data.skipped.length || data.excelFailed ? 'error' : 'success');
     } catch (e) { toast(errMsg(e), 'error'); btn.disabled = false; }
   } }, 'Download backup');
   box.replaceChildren(h('div', { class: 'banner' }, h('span', {}, last === null && overdue ? 'No backup has been downloaded yet. Download one and keep the file somewhere safe.' : overdue ? `The last backup was ${Math.floor(ageDays)} days ago. Download a new one and keep the file somewhere safe.` : 'It is backup day. Download this week’s backup and keep the file somewhere safe.'), btn,

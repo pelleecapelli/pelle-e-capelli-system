@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612141015';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612141015';
+import { CONFIG } from './config.js?v=202612141022';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612141022';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -238,14 +238,24 @@ export async function fetchTipsOwed() { return ok(await sb.from('booking_tips').
 export async function fetchPayouts(limit = 30) { return ok(await sb.from('tip_payouts').select('*').order('created_at', { ascending: false }).limit(limit)); }
 export async function fetchClose(day) { const { data } = await sb.from('daily_closes').select('*').eq('day', day).maybeSingle(); return data; }
 
-// Weekly backup: everything the salon would need to rebuild its records, as one JSON file
+// Weekly backup: everything the salon would need to rebuild its records.
+// Supabase returns at most 1000 rows per request, so each table is read page by page.
+const BACKUP_TABLES = [['settings', ['id']], ['areas', ['id']], ['technicians', ['id']], ['services', ['id']], ['combos', ['id']], ['combo_items', ['combo_id', 'service_id']],
+  ['technician_services', ['technician_id', 'service_id']], ['customers', ['id']], ['bookings', ['id']], ['booking_lines', ['id']], ['booking_events', ['id']], ['booking_notes', ['id']],
+  ['booking_payments', ['id']], ['booking_tips', ['id']], ['booking_refunds', ['id']], ['tip_payouts', ['id']], ['daily_closes', ['day']], ['commission_rules', ['id']],
+  ['salon_targets', ['id']], ['roster_overrides', ['id']], ['profiles', ['user_id']], ['audit_log', ['id']]];
 export async function exportBackup() {
-  const tables = ['settings', 'areas', 'technicians', 'services', 'combos', 'combo_items', 'customers', 'bookings', 'booking_lines', 'booking_events',
-    'booking_payments', 'booking_tips', 'booking_refunds', 'tip_payouts', 'daily_closes', 'commission_rules', 'salon_targets', 'profiles'];
   const out = { exported_at: new Date().toISOString(), tables: {}, skipped: [] };
-  for (const t of tables) {
-    const { data, error } = await sb.from(t).select('*').limit(50000);
-    if (error) out.skipped.push(t); else out.tables[t] = data;
+  for (const [t, order] of BACKUP_TABLES) {
+    const rows = []; let failed = false;
+    for (let from = 0; ; from += 1000) {
+      let q = sb.from(t).select('*'); for (const c of order) q = q.order(c);
+      const { data, error } = await q.range(from, from + 999);
+      if (error) { failed = true; break; }
+      rows.push(...data);
+      if (data.length < 1000) break;
+    }
+    if (failed) out.skipped.push(t); else out.tables[t] = rows;
   }
   return out;
 }
@@ -309,13 +319,22 @@ export const mergeCustomers = (keep, remove) => rpc('merge_customers', { p_keep:
 export const noteBackup = () => rpc('note_backup');
 export const lastBackup = () => rpc('last_backup');
 
-// Download the backup file now and record it (the audit log shows when, and the reminder goes quiet)
+// Download the backup now: the JSON file (for restoring) and a readable Excel copy, then record it
+// (the audit log shows when, and the reminder goes quiet). The Excel is a bonus: if it fails, the JSON is still saved.
+const saveFile = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+export const backupMessage = d => (d.skipped.length ? `Backup saved (some tables were not readable: ${d.skipped.join(', ')})` : d.excelFailed ? 'Backup saved, but the Excel copy could not be made. The .json file is complete.' : 'Backup saved: a .json file and an Excel copy. Keep both somewhere safe.');
 export async function runBackup() {
   const data = await exportBackup();
   const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' });
-  const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pelle-e-capelli-backup-${day}.json`; document.body.append(a); a.click(); a.remove();
-  try { await noteBackup(); } catch { /* the file is saved either way */ }
+  saveFile(new Blob([JSON.stringify(data)], { type: 'application/json' }), `pelle-e-capelli-backup-${day}.json`);
+  data.excelFailed = false;
+  try {
+    const { backupWorkbook } = await import('./backupxls.js?v=202612141022');
+    const buf = await (await backupWorkbook(data)).xlsx.writeBuffer();
+    await new Promise(r => setTimeout(r, 400)); // some browsers drop a second download that starts in the same instant
+    saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `pelle-e-capelli-backup-${day}.xlsx`);
+  } catch { data.excelFailed = true; }
+  try { await noteBackup(); } catch { /* the files are saved either way */ }
   return data;
 }
 

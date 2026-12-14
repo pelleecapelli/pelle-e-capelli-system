@@ -1,5 +1,5 @@
 // Excel workbooks with real tables (filters, frozen header, number formats, totals). Built in the browser with ExcelJS (loaded on first use).
-import { salonName } from './store.js?v=202612141015';
+import { salonName } from './store.js?v=202612141022';
 
 const LIB = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
 let libPromise = null;
@@ -61,7 +61,7 @@ export async function buildXlsx(spec) {
     const ws = wb.addWorksheet(safeSheet(t.sheet || t.title, used)); head(ws, t.title, spec.subtitle);
     const cols = t.cols, hasFoot = !!(t.foot && t.rows.length), top = 5;
     cols.forEach((c, i) => { ws.getColumn(i + 1).width = Math.max(12, Math.min(34, (c[2] || (['m', 'n', 'p'].includes(c[1]) ? 14 : c[1] === 'd' ? 14 : 20)))); });
-    if (!t.rows.length) { ws.getCell(top, 1).value = 'No data for this period.'; ws.getCell(top, 1).font = { italic: true, color: { argb: GREY } }; return; }
+    if (!t.rows.length) { ws.getCell(top, 1).value = t.empty || 'No data for this period.'; ws.getCell(top, 1).font = { italic: true, color: { argb: GREY } }; return; }
     let name = 'T' + (ti + 1) + '_' + String(t.sheet || t.title).replace(/[^A-Za-z0-9]/g, ''); name = name.slice(0, 40); while (tnames.has(name.toLowerCase())) name += 'x'; tnames.add(name.toLowerCase());
     // the total row sits directly under the table (not inside it): keeps the table definition plain so Excel opens it without repairs
     ws.addTable({ name, ref: 'A' + top, headerRow: true, totalsRow: false, style: { theme: 'TableStyleLight1', showRowStripes: false },
