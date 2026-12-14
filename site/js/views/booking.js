@@ -1,11 +1,11 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchBookings, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612141548';
-import { h, toast, errMsg, money, debounce, confirmDialog, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612141548';
+} from '../store.js?v=202612141558';
+import { h, toast, errMsg, money, debounce, confirmDialog, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612141558';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor, layoutLanes, dayRange,
-} from '../logic.js?v=202612141548';
+} from '../logic.js?v=202612141558';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
@@ -115,9 +115,15 @@ export async function mount(root, { arg } = {}) {
     const dayStart = toDate(S.date, minutesToTime(open)).getTime();
     const y = ms => Math.max(0, Math.min((close - open) * PPM, ((ms - dayStart) / 60000) * PPM));
     const height = (close - open) * PPM;
-    const techs = state.technicians.filter(t => t.active);
     const mine = new Map();
     for (const l of S.plan || []) { const a = mine.get(l.techId) || []; a.push(l); mine.set(l.techId, a); }
+    // only the technicians doing this booking: the ones picked on the lines, or the ones the system assigned
+    const chosen = new Set([...mine.keys(), ...S.cart.flatMap(it => (it.type === 'service' ? [it.techId] : Object.values(it.techIds || {}))).filter(Boolean)]);
+    let techs = state.technicians.filter(t => t.active && chosen.has(t.id));
+    if (!techs.length) {
+      const ids = S.cart.flatMap(it => (it.type === 'service' ? [it.service.id] : it.parts.map(pt => pt.id)));
+      techs = state.technicians.filter(t => t.active && (!ids.length || (ids.some(id => state.techServices.get(t.id)?.has(id)) && (S.loc === 'IS' || t.does_home))));
+    }
     const gutter = h('div', { class: 'cal-gutter', style: `height:${height}px` },
       ...Array.from({ length: Math.floor((close - open) / 60) + 1 }, (_, i) => {
         const m = open + i * 60;
