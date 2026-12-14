@@ -1,9 +1,9 @@
-import { state, fetchBookings, isFrontDesk, techName, worksOn } from '../store.js?v=202612141152';
-import { h, toast, errMsg, money, statusBadge, setKids, debounce } from '../ui.js?v=202612141152';
+import { state, fetchBookings, isFrontDesk, techName, worksOn } from '../store.js?v=202612141201';
+import { h, toast, errMsg, money, statusBadge, setKids, debounce } from '../ui.js?v=202612141201';
 import {
   todayKey, addDays, startOfWeek, dayRange, fmtDay, timeKey, minutesOf, minutesToTime, weekdayOf,
   layoutLanes, dateKey, WEEKDAYS, jobTotals,
-} from '../logic.js?v=202612141152';
+} from '../logic.js?v=202612141201';
 
 const PPM = 1.5; // pixels per minute (45px per half hour)
 
