@@ -1,10 +1,10 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
-  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin, applyLogo, deleteService, setServiceActive, runBackup, lastBackup } from '../store.js?v=202612141012';
-import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612141012';
-import { WEEKDAYS, todayKey } from '../logic.js?v=202612141012';
-import { downloadSheet, readXlsx } from '../xlsx.js?v=202612141012';
-import { parseServiceRows, SVC_COLS } from '../svcimport.js?v=202612141012';
+  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin, applyLogo, deleteService, setServiceActive, runBackup, lastBackup } from '../store.js?v=202612141015';
+import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612141015';
+import { WEEKDAYS, todayKey } from '../logic.js?v=202612141015';
+import { downloadSheet, readXlsx } from '../xlsx.js?v=202612141015';
+import { parseServiceRows, SVC_COLS } from '../svcimport.js?v=202612141015';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));

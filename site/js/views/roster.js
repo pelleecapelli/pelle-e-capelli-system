@@ -1,10 +1,11 @@
-import { state, fetchStaff, fetchOverrides, fetchBookings, setOverride, worksOn } from '../store.js?v=202612141012';
-import { h, toast, errMsg, openModal, setKids } from '../ui.js?v=202612141012';
-import { todayKey, addDays, weekdayOf, startOfWeek, fmtDay, dayRange, timeKey } from '../logic.js?v=202612141012';
+import { state, fetchStaff, fetchOverrides, fetchBookings, setOverride, worksOn } from '../store.js?v=202612141015';
+import { h, toast, errMsg, openModal, setKids } from '../ui.js?v=202612141015';
+import { todayKey, addDays, weekdayOf, startOfWeek, fmtDay, dayRange, timeKey } from '../logic.js?v=202612141015';
 
 // Roster: who works on which day. Click a cell to switch one day to Off (or Working) without touching the weekly pattern.
 export async function mount(root) {
-  const S = { week: startOfWeek(todayKey()), reception: [] };
+  const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
+  const S = { week: startOfWeek(todayKey()), reception: [], closed: { t: ls.get('roster-t-closed') === '1', r: ls.get('roster-r-closed') === '1' } };
   const grid = h('div', { class: 'table-wrap' });
   const label = h('strong', {});
   const days = () => Array.from({ length: 7 }, (_, i) => addDays(S.week, i));
@@ -36,8 +37,14 @@ export async function mount(root) {
       return h('td', { class: 'rs-cell' }, h('button', { type: 'button', class: `rs-btn ${st.on ? 'on' : 'off'}${st.ov ? ' changed' : ''}`, title: st.ov?.note || '', onclick: () => dialog(kind, person, d, st) },
         st.on ? 'Working' : 'Off', st.ov ? h('span', { class: 'rs-flag' }, st.ov.note ? st.ov.note : 'changed') : null));
     };
-    const section = (title, kind, people, nameOf) => people.length ? [h('tr', { class: 'rs-sec' }, h('td', { colspan: 8 }, title)),
-      ...people.map(p => h('tr', {}, h('td', { class: 'rs-name' }, nameOf(p)), ds.map(d => cell(kind, p, d))))] : [];
+    const section = (title, kind, people, nameOf) => {
+      if (!people.length) return [];
+      const shut = S.closed[kind];
+      const toggle = () => { S.closed[kind] = !S.closed[kind]; ls.set(`roster-${kind}-closed`, S.closed[kind] ? '1' : '0'); draw(); };
+      const head = h('tr', { class: 'rs-sec' }, h('td', {}, h('button', { type: 'button', class: 'rs-tog', 'aria-expanded': String(!shut), onclick: toggle }, h('span', { class: 'rs-chev' }, shut ? '▸' : '▾'), ` ${title} `, h('span', { class: 'muted' }, `(${people.length})`))),
+        ds.map(d => h('td', { class: 'rs-sum' }, shut ? `${people.filter(p => status(kind, p, d).on).length}/${people.length} working` : '')));
+      return shut ? [head] : [head, ...people.map(p => h('tr', {}, h('td', { class: 'rs-name' }, nameOf(p)), ds.map(d => cell(kind, p, d))))];
+    };
     setKids(grid, h('table', { class: 'tbl rs-tbl' }, h('thead', {}, head), h('tbody', {},
       section('Technicians', 't', state.technicians.filter(t => t.active), t => t.name),
       section('Reception', 'r', S.reception, p => p.full_name || p.email || 'Reception'))));

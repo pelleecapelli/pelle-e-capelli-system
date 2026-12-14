@@ -579,3 +579,7 @@ fieldset .check { width: auto; display: flex; }
 
 /* Midnight & Gold: serif for page titles and big numbers */
 h2.view-title, .kpi strong, .tips-big, .login-card h1, .brand { font-family: Georgia, "Times New Roman", serif; }
+
+/* roster: collapsible groups */
+.rs-sec .rs-tog { font: inherit; font-weight: 700; background: none; border: 0; padding: .3rem 0; cursor: pointer; color: inherit; display: inline-flex; align-items: center; gap: .3rem; letter-spacing: inherit; text-transform: inherit; }
+.rs-sec .rs-chev { display: inline-block; width: 1rem; } .rs-sec .rs-sum { text-align: center; font-size: .75rem; color: var(--muted); font-weight: 600; text-transform: none; }
