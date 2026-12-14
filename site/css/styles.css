@@ -550,3 +550,8 @@ fieldset .check { width: auto; display: flex; }
 /* customer tags */
 .ctag { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: .74rem; font-weight: 700; margin: 0 .25rem .2rem 0; white-space: nowrap; }
 .ctag.red { background: #fde8e8; color: #b42318; } .ctag.green { background: #e6f4ec; color: #1f7a50; } .ctag.blue { background: #e4ecfb; color: #2a4fb0; } .ctag.amber { background: #fff1d6; color: #9a6208; }
+
+/* team & tips: pending tips bar */
+.tips-pin { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: .9rem 1.1rem; }
+.tips-pin.due { background: #fff4e5; border-color: #f1c27d; } .tips-pin .grow { flex: 1; } .tips-big { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.tip-old { color: #b42318; font-weight: 700; }

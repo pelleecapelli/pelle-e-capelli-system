@@ -1,7 +1,7 @@
-import { state, techName, commissionDays, receptionBonusDays, fetchTipsOwed, fetchPayouts, payOutTips, signoffPayout } from '../store.js?v=202612140950';
-import { downloadXlsx } from '../xlsx.js?v=202612140950';
-import { h, toast, errMsg, money, confirmDialog, openModal } from '../ui.js?v=202612140950';
-import { todayKey, addDays, startOfWeek, fmtDay, fmtDateTime } from '../logic.js?v=202612140950';
+import { state, techName, commissionDays, receptionBonusDays, fetchTipsOwed, fetchPayouts, payOutTips, signoffPayout } from '../store.js?v=202612140955';
+import { downloadXlsx } from '../xlsx.js?v=202612140955';
+import { h, toast, errMsg, money, confirmDialog, openModal } from '../ui.js?v=202612140955';
+import { todayKey, addDays, startOfWeek, fmtDay, fmtDateTime } from '../logic.js?v=202612140955';
 
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 
@@ -60,10 +60,20 @@ export async function mount(root) {
       const owed = new Map(), paid = new Map();
       for (const t of tips) { const m = t.status === 'owed' ? owed : paid; m.set(t.technician_id, (m.get(t.technician_id) || 0) + Number(t.amount)); }
       const tipTechs = [...new Set([...owed.keys(), ...paid.keys()])];
+      const oldest = new Map(); for (const t of tips) if (t.status === 'owed' && t.created_at && (!oldest.has(t.technician_id) || t.created_at < oldest.get(t.technician_id))) oldest.set(t.technician_id, t.created_at);
+      const ageDays = iso => Math.floor((Date.now() - Date.parse(iso)) / 864e5);
+      const ageText = iso => { const d = ageDays(iso); return d <= 0 ? 'today' : d === 1 ? '1 day ago' : `${d} days ago`; };
+      const totalOwed = [...owed.values()].reduce((n, v) => n + v, 0), owedTechs = [...owed.entries()].filter(([, v]) => v > 0).length;
+      const oldestAll = [...oldest.values()].sort()[0], waiting = payouts.filter(p => !p.signed_at);
+      const pin = h('div', { class: `tips-pin${totalOwed > 0 ? ' due' : ''}` },
+        h('div', {}, h('div', { class: 'muted small' }, 'Tips waiting for payout (all days)'), h('strong', { class: 'tips-big' }, money(totalOwed))),
+        h('div', { class: 'muted small' }, totalOwed > 0 ? `across ${owedTechs} technician${owedTechs === 1 ? '' : 's'}` : 'Nothing waiting', totalOwed > 0 && oldestAll ? h('br') : null, totalOwed > 0 && oldestAll ? `oldest unpaid: ${ageText(oldestAll)}` : null),
+        h('div', { class: 'grow' }),
+        h('div', {}, h('div', { class: 'muted small' }, 'Payouts waiting for sign-off'), h('strong', {}, String(waiting.length)), waiting.length ? h('span', { class: 'muted small' }, ` (${money(waiting.reduce((n, p) => n + Number(p.amount), 0))}${waiting.length === 1 ? ', ' + techName(waiting[0].technician_id) : ''})`) : null));
       const tipsCard = h('section', { class: 'card' }, h('h3', {}, 'Tips'),
         h('p', { class: 'hint' }, 'Card and bank-transfer tips are collected by the salon and paid out to the technician. Cash tips handed over directly are not recorded. A payout needs a second person to sign it off.'),
-        tipTechs.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' }, h('thead', {}, h('tr', {}, ['Technician', 'Owed', 'Paid out', ''].map((t, i) => h('th', { class: i === 1 || i === 2 ? 'num' : '' }, t)))),
-          h('tbody', {}, tipTechs.map(id => h('tr', {}, h('td', {}, techName(id)), h('td', { class: 'num' }, h('strong', {}, money(owed.get(id) || 0))), h('td', { class: 'num' }, money(paid.get(id) || 0)),
+        tipTechs.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' }, h('thead', {}, h('tr', {}, ['Technician', 'Owed', 'Oldest unpaid', 'Paid out', ''].map((t, i) => h('th', { class: i === 1 || i === 3 ? 'num' : '' }, t)))),
+          h('tbody', {}, tipTechs.map(id => h('tr', {}, h('td', {}, techName(id)), h('td', { class: 'num' }, h('strong', {}, money(owed.get(id) || 0))), h('td', {}, oldest.has(id) && (owed.get(id) || 0) > 0 ? h('span', { class: ageDays(oldest.get(id)) > 7 ? 'tip-old' : '' }, ageText(oldest.get(id))) : h('span', { class: 'muted' }, '—')), h('td', { class: 'num' }, money(paid.get(id) || 0)),
             h('td', { class: 'num' }, front && (owed.get(id) || 0) > 0 ? h('button', { class: 'btn small primary', type: 'button', onclick: async () => {
               if (!await confirmDialog(`Pay ${techName(id)} ${money(owed.get(id))} in tips? A manager or the owner then signs it off.`, 'Record payout')) return;
               try { await payOutTips(id); toast('Payout recorded — waiting for sign-off', 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); }
@@ -74,7 +84,7 @@ export async function mount(root) {
             h('td', {}, !p.signed_at && signer && p.created_by !== state.user?.id ? h('button', { class: 'btn small primary', type: 'button', onclick: async () => {
               try { await signoffPayout(p.id); toast('Payout signed off', 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); }
             } }, 'Sign off') : (!p.signed_at && p.created_by === state.user?.id ? h('span', { class: 'muted small' }, 'Someone else must sign off') : null)))))))) : null);
-      out.replaceChildren(commissionCard, recCard, tipsCard);
+      out.replaceChildren(pin, tipsCard, commissionCard, recCard);
     } catch (e) { out.replaceChildren(h('p', { class: 'hint error' }, errMsg(e))); }
   }
 
