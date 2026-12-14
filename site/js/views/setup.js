@@ -1,10 +1,10 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
-  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin, backupMessage, BACKUP_ASK, BACKUP_CANCELLED, applyLogo, deleteService, setServiceActive, runBackup, lastBackup } from '../store.js?v=202612141408';
-import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612141408';
-import { WEEKDAYS, todayKey } from '../logic.js?v=202612141408';
-import { downloadSheet, readXlsx } from '../xlsx.js?v=202612141408';
-import { parseServiceRows, SVC_COLS } from '../svcimport.js?v=202612141408';
+  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin, backupMessage, BACKUP_ASK, BACKUP_CANCELLED, applyLogo, deleteService, setServiceActive, runBackup, lastBackup, dbPatchLevel, fetchPatchLog, REQUIRED_PATCH } from '../store.js?v=202612141435';
+import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612141435';
+import { WEEKDAYS, todayKey, bigPriceChanges } from '../logic.js?v=202612141435';
+import { downloadSheet, readXlsx } from '../xlsx.js?v=202612141435';
+import { parseServiceRows, SVC_COLS } from '../svcimport.js?v=202612141435';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));
@@ -22,6 +22,13 @@ export async function mount(root) {
   const dayChecks = (selected, onChange) => h('div', { class: 'daychecks' }, WEEKDAYS.map((d, i) => {
     const box = h('input', { type: 'checkbox', checked: selected.has(i), 'aria-label': d, onchange: () => onChange(i, box.checked) }); return h('label', { class: 'check' }, box, d);
   }));
+  // a price that moves by more than 30% needs a second look (catches typing slips like 1500 for 150)
+  async function confirmBigPrice(name, oldRow, newRow) {
+    const ch = oldRow?.id ? bigPriceChanges(oldRow, newRow) : [];
+    if (!ch.length) return true;
+    const sign = c => `${c.pct > 0 ? '+' : ''}${Math.round(c.pct * 100)}%`;
+    return confirmDialog(`Check this price: ${name}. ${ch.map(c => `${c.label}: ${money(c.from)} → ${money(c.to)} (${sign(c)})`).join('; ')}. Changes above 30% need a second look. Is this right?`, 'Yes, it is correct');
+  }
   const modal = (title, content, onSave, label = 'Save') => openModal(title, content, [{ label, class: 'primary', onClick: async close => { if (await onSave()) close(); } }]);
   const addBtn = (label, fn) => (canEdit ? h('button', { class: 'btn small primary', type: 'button', onclick: fn }, label) : null);
   const rule = techId => S.rules.filter(r => (r.technician_id === techId || r.technician_id == null) && r.effective_from <= todayKey()).sort((a, b) => (b.technician_id != null) - (a.technician_id != null) || b.effective_from.localeCompare(a.effective_from))[0];
@@ -59,6 +66,8 @@ export async function mount(root) {
     closeDlg = modal(svc.id ? `Edit ${svc.name}` : 'New service', h('div', {}, h('div', { class: 'grid2' }, field('Code', f.code), field('Name', f.name), field('Category', catWrap), field('Duration (minutes)', f.dur), field('Salon (IS) price', f.pis), field('Home (HS) price', f.phs)),
       field('Price type', f.type), field('Technicians who can do it', staffBox), h('label', { class: 'check' }, f.active, ' Active (shown when booking)'), removeBtn ? h('div', { style: 'margin-top:1rem' }, removeBtn) : null), async () => {
       if (!f.code.value.trim() || !f.name.value.trim() || (f.pis.value === '' && f.phs.value === '')) { toast('Code, name and at least one price (salon or home) are required', 'error'); return false; }
+      const next = { price_is: f.pis.value === '' ? null : num(f.pis), price_hs: f.phs.value === '' ? null : num(f.phs) };
+      if (!await confirmBigPrice(f.name.value.trim() || svc.name, svc, next)) return false;
       return guard(async () => {
         const row = { code: f.code.value.trim().toUpperCase(), name: f.name.value.trim(), category: f.cat.value.trim() || 'General', duration_mins: Math.max(5, num(f.dur, 30)),
           price_is: f.pis.value === '' ? null : num(f.pis), price_hs: f.phs.value === '' ? null : num(f.phs), price_type: f.type.value, active: f.active.checked };
@@ -124,6 +133,7 @@ export async function mount(root) {
     modal(c.id ? `Edit ${c.name}` : 'New combo', h('div', {}, h('div', { class: 'grid2' }, field('Code', f.code), field('Name', f.name), field('Salon (IS) price', f.pis), field('Home (HS) price', f.phs)),
       h('p', { class: 'hint' }, 'The combo price is split between the services in proportion to their normal prices, so each technician’s share is clear.'), field('Services in the combo', list), h('label', { class: 'check' }, f.active, ' Active')), async () => {
       if (!f.code.value.trim() || !f.name.value.trim() || (f.pis.value === '' && f.phs.value === '') || items.length < 2) { toast('Code, name, a price and at least two services are required', 'error'); return false; }
+      if (!await confirmBigPrice(f.name.value.trim() || c.name, c, { price_is: f.pis.value === '' ? null : num(f.pis), price_hs: f.phs.value === '' ? null : num(f.phs) })) return false;
       return guard(async () => {
         const row = { code: f.code.value.trim().toUpperCase(), name: f.name.value.trim(), price_is: f.pis.value === '' ? null : num(f.pis), price_hs: f.phs.value === '' ? null : num(f.phs), active: f.active.checked }; if (c.id) row.id = c.id;
         await saveCombo(row, items);
@@ -306,8 +316,17 @@ export async function mount(root) {
       late: h('input', { type: 'number', min: 0, max: 48, value: s.late_change_hours }), backup: h('select', {}, WEEKDAYS.map((d, i) => h('option', { value: i, selected: i === s.backup_weekday }, d))),
       afterDisc: h('input', { type: 'checkbox', checked: !!s.commission_after_discount }),
     };
+    f.vat.disabled = true;
+    function vatField() {
+      const unlock = h('button', { class: 'btn', type: 'button', onclick: async () => {
+        if (!await confirmDialog('Change the VAT rate? Only change this when the government changes the rate. It applies to new bookings only; existing bookings keep the rate they were created with. The change is recorded in the Audit log.', 'Unlock the field')) return;
+        f.vat.disabled = false; f.vat.focus(); unlock.remove();
+      } }, 'Change');
+      return h('div', { class: 'field' }, h('span', {}, 'VAT % 🔒'), h('div', { class: 'row gap' }, h('div', { style: 'flex:1' }, f.vat), canEdit ? unlock : null),
+        h('span', { class: 'hint' }, 'Set by the government. Existing bookings keep the rate they were created with.'));
+    }
     const main = h('section', { class: 'card' }, h('h3', {}, 'Salon settings'), logoBox(),
-      h('div', { class: 'grid3' }, field('Salon name', f.name), field('Tax registration no. (TRN)', f.trn), field('VAT %', f.vat), field('Opens', f.open), field('Closes', f.close), field('Booking time step', f.slot),
+      h('div', { class: 'grid3' }, field('Salon name', f.name), field('Tax registration no. (TRN)', f.trn), vatField(), field('Opens', f.open), field('Closes', f.close), field('Booking time step', f.slot),
         field('Cleaning buffer between clients (min)', f.buffer), field('Maximum discount (% of subtotal)', f.cap), field('Flag changes within (hours of the start)', f.late), field('Weekly backup reminder on', f.backup)),
       field('Closed days', dayChecks(closed, (i, on) => (on ? closed.add(i) : closed.delete(i)))),
       h('p', { class: 'hint' }, 'Extra services during a visit are added by the technician and always confirmed by reception.'),
@@ -330,9 +349,19 @@ export async function mount(root) {
       } }, 'Save sign-in protection') : null);
     const lastLine = h('p', { class: 'hint' }, 'Checking the last backup…');
     lastBackup().then(v => { lastLine.textContent = v ? `Last backup downloaded: ${new Date(v).toLocaleString('en-GB', { timeZone: 'Asia/Dubai' })}` : 'No backup has been downloaded yet.'; }).catch(() => { lastLine.textContent = ''; });
-    const backup = h('section', { class: 'card' }, h('h3', {}, 'Backup'), h('p', { class: 'hint' }, 'One click downloads two files: a .json file (the complete copy, used to restore data) and an Excel workbook with a sheet for each table (customers, bookings, payments, tips, day closes, prices, staff, audit log and more) that you can open and read. Both contain customer phone numbers and sales, so keep them somewhere private, away from this computer. A reminder shows on the dashboard when none was downloaded for 7 days.'), lastLine,
+    const backup = h('section', { class: 'card' }, h('h3', {}, 'Backup'), h('p', { class: 'warn-box' }, h('strong', {}, 'These files hold every customer’s name and mobile number. '), 'Save them only in the company’s restricted folder. Do not email them, put them on a personal phone or leave them in Downloads.'), h('p', { class: 'hint' }, 'One click downloads two files: a .json file (the complete copy, used to restore data) and an Excel workbook with a sheet for each table (customers, bookings, payments, tips, day closes, prices, staff, audit log and more) that you can open and read. Both contain customer phone numbers and sales, so keep them somewhere private, away from this computer. A reminder shows on the dashboard when none was downloaded for 7 days.'), lastLine,
       canEdit ? h('button', { class: 'btn primary', type: 'button', onclick: async e => { const b = e.currentTarget; b.disabled = true; try { const d = await runBackup(() => confirmDialog(BACKUP_ASK, 'Yes, it saved')); if (!d) { toast(BACKUP_CANCELLED); return; } toast(backupMessage(d), d.skipped.length || d.excelFailed ? 'error' : 'success'); lastBackup().then(v => { if (v) lastLine.textContent = `Last backup downloaded: ${new Date(v).toLocaleString('en-GB', { timeZone: 'Asia/Dubai' })}`; }).catch(() => {}); } catch (err) { toast(errMsg(err), 'error'); } finally { b.disabled = false; } } }, 'Download backup now (JSON + Excel)') : null);
-    return h('div', { class: 'stack' }, main, security, backup);
+    const versionBox = h('section', { class: 'card' }, h('h3', {}, 'Database version'), h('p', { class: 'hint' }, 'Checking…'));
+    (async () => {
+      try {
+        const [lvl, log] = await Promise.all([dbPatchLevel(), fetchPatchLog().catch(() => [])]);
+        setKids(versionBox, h('h3', {}, 'Database version'), h('p', { class: 'hint' }, `The website needs the database to be at Patch ${REQUIRED_PATCH}. The database is at Patch ${lvl || 'unknown'}.`),
+          lvl < REQUIRED_PATCH ? h('p', { class: 'warn-box' }, `The database is behind. Run the patch files up to Patch ${REQUIRED_PATCH} in Supabase → SQL Editor before using this version.`) : null,
+          log.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' }, h('thead', {}, h('tr', {}, h('th', {}, 'Patch'), h('th', {}, 'Applied'))),
+            h('tbody', {}, log.map(r => h('tr', {}, h('td', {}, r.patch >= 23 ? `Patch ${r.patch} · ${r.name}` : `${r.name} · recorded as the starting point`), h('td', { class: 'nowrap' }, new Date(r.applied_at).toLocaleDateString('en-GB', { timeZone: 'Asia/Dubai', day: 'numeric', month: 'short', year: 'numeric' }))))))) : null);
+      } catch { versionBox.replaceChildren(h('h3', {}, 'Database version'), h('p', { class: 'hint' }, 'Could not read the version.')); }
+    })();
+    return h('div', { class: 'stack' }, main, security, backup, versionBox);
   }
 
   function draw() {

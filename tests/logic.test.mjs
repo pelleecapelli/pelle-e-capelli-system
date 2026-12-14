@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   toDate, dateKey, timeKey, addDays, weekdayOf, startOfWeek, dayRange, generateSlots,
-  qualifiedTechs, pickTechnician, computeTotals, totalDuration, layoutLanes, phoneKey, waNumber,
+  qualifiedTechs, pickTechnician, computeTotals, totalDuration, layoutLanes, phoneKey, waNumber, invoiceKey, invoiceProblem, bigPriceChanges,
 } from '../site/js/logic.js';
 
 let n = 0;
@@ -177,5 +177,17 @@ t('rankServices: prefix first, word prefix next, max 5', () => {
   assert.equal(r.shown.length, 5); assert.ok(r.total >= 7);
   assert.equal(rankServices(items, 'ped').shown[0].name, 'Pedicure');
   assert.ok(rankServices(items, 'ped').shown.some(x => x.name === 'Mani + Pedi combo'));
+});
+t('invoice numbers: same number written differently, and junk', () => {
+  assert.equal(invoiceKey(' INV-20417 '), 'inv20417'); assert.equal(invoiceKey('inv 20417'), invoiceKey('INV20417'));
+  assert.equal(invoiceProblem(''), ''); assert.equal(invoiceProblem('INV-1'), '');
+  for (const bad of ['0', '00', '000', 'x', 'abc', 'aaaa', '1']) assert.notEqual(invoiceProblem(bad), '', bad);
+});
+t('price changes above 30% are flagged', () => {
+  assert.equal(bigPriceChanges({ price_is: 250, price_hs: 300 }, { price_is: 2500, price_hs: 300 }).length, 1);
+  assert.equal(bigPriceChanges({ price_is: 100 }, { price_is: 130 }).length, 0);      // exactly 30%
+  assert.equal(bigPriceChanges({ price_is: 100 }, { price_is: 69 }).length, 1);       // down by 31%
+  assert.equal(bigPriceChanges({ price_is: null }, { price_is: 500 }).length, 0);     // newly offered
+  assert.equal(bigPriceChanges({ price_is: 100 }, { price_is: null }).length, 0);     // no longer offered
 });
 console.log(`\n${n} tests passed`);

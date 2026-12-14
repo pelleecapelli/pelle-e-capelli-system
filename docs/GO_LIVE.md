@@ -66,8 +66,8 @@ A free Supabase project is paused after about a week without use; opening the ap
 - Never paste the secret / service_role key or database password into the repo, a chat, or an email.
 - Staff passwords are only ever known to the staff member and the manager who set them.
 
-## Controls (Patches 13 to 22)
-Run in this order in Supabase → SQL Editor, before reloading the site: `patch_13_dashboard_extra.sql`, `patch_14_audit_log.sql`, `patch_15_reassign.sql`, `patch_16_close_controls.sql`, `patch_17_reports_merge_backup.sql`, `patch_18_audit_grant.sql`, `patch_19_merge_fixes.sql`, `patch_20_extras_rules.sql`, `patch_21_propose_price.sql`, `patch_22_closed_day_guard.sql`. Each is safe to run twice.
+## Controls (Patches 13 to 23)
+Run in this order in Supabase → SQL Editor, before reloading the site: `patch_13_dashboard_extra.sql`, `patch_14_audit_log.sql`, `patch_15_reassign.sql`, `patch_16_close_controls.sql`, `patch_17_reports_merge_backup.sql`, `patch_18_audit_grant.sql`, `patch_19_merge_fixes.sql`, `patch_20_extras_rules.sql`, `patch_21_propose_price.sql`, `patch_22_closed_day_guard.sql`, `patch_23_invoice_rules.sql`. Each is safe to run twice.
 
 **Login lockout (Supabase setting, not part of the app):** Supabase dashboard → Authentication → Rate Limits (and Attack Protection / CAPTCHA where your plan offers it) to limit repeated sign-in attempts.
 
@@ -88,3 +88,10 @@ Run in this order in Supabase → SQL Editor, before reloading the site: `patch_
 **Checks that run on a test database (developer):** `supabase/checks/role_matrix.sql` (who may call each function; compare with `role_matrix.expected.txt`), `role_matrix_data.sql` (real-booking role checks, all PASS), `commission_tests.sql` (worked commission examples, all PASS). Run them after any change to roles or commission.
 
 **Restore:** see `docs/RESTORE.md`. Practise it once on the test project before opening day.
+
+**Invoice number and POS total (Patch 23):** to complete a job card, reception enters the invoice number from the POS and the invoice total. One invoice number belongs to one job card (case, spaces and dashes are ignored), and obvious junk such as `0` is refused. If the POS is down, tick "POS is not available": the card shows "Invoice missing", and the day cannot be closed until the number is added from the card (Add invoice; only the invoice number and total can change, and it is logged). A POS total that differs from the card total does not stop completion; it is listed on Close the day and needs a note before the day can close. Cards completed before Patch 23 are not checked. If live data already holds a repeated invoice number, the Patch prints a notice and skips the one-per-card index; fix the repeats and run the patch again.
+**Run Patch 23 before using the new website version.** Completing a card from the new version needs it.
+
+**Database version (Patch 23):** Setup, Salon settings shows the database patch level. Managers see a red banner when the website needs a newer patch than the database has. Every future patch adds a row to `patch_log` at its end. Patches 13 to 22 are recorded as one starting-point row because their dates were not tracked.
+
+**VAT %:** the field in Setup is locked. Press Change and confirm to unlock it (only when the government changes the rate). **Price changes above 30%:** saving a service or combo whose price moves by more than 30% asks for a second look. **Staff screen:** logins unused for 30+ days (or never signed in) are flagged; switch off a leaver's login the same day.

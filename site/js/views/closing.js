@@ -1,8 +1,8 @@
-import { state, daySummary, closeDay, reopenDay, fetchClose, salonName, logoUrl } from '../store.js?v=202612141408';
-import { h, toast, errMsg, money, confirmDialog, askDialog } from '../ui.js?v=202612141408';
-import { downloadXlsx } from '../xlsx.js?v=202612141408';
-import { CONFIG } from '../config.js?v=202612141408';
-import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612141408';
+import { state, daySummary, dayInvoiceIssues, closeDay, reopenDay, fetchClose, salonName, logoUrl } from '../store.js?v=202612141435';
+import { h, toast, errMsg, money, confirmDialog, askDialog } from '../ui.js?v=202612141435';
+import { downloadXlsx } from '../xlsx.js?v=202612141435';
+import { CONFIG } from '../config.js?v=202612141435';
+import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612141435';
 
 const num = v => Number(v || 0);
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
@@ -17,7 +17,7 @@ const hhmm = iso => (iso ? timeKey(new Date(iso)) : '');
 // Close the day: open items first, then the report. Closing locks a snapshot management can download.
 export async function mount(root, { arg } = {}) {
   const role = state.profile.role, front = ['reception', 'manager'].includes(role);
-  const S = { day: /^\d{4}-\d{2}-\d{2}$/.test(arg || '') ? arg : todayKey(), s: null, closed: null };
+  const S = { day: /^\d{4}-\d{2}-\d{2}$/.test(arg || '') ? arg : todayKey(), s: null, closed: null, issues: [] };
   const out = h('div', { class: 'stack' });
   const dayLabel = h('strong', {});
 
@@ -25,6 +25,7 @@ export async function mount(root, { arg } = {}) {
     try {
       S.closed = await fetchClose(S.day);
       S.s = S.closed ? { ...S.closed.snapshot, closed: { closed_at: S.closed.closed_at, note: S.closed.note } } : await daySummary(S.day);
+      try { S.issues = S.closed ? (S.closed.snapshot?.invoice_issues || []) : await dayInvoiceIssues(S.day); } catch { S.issues = []; }
       draw();
     } catch (e) { out.replaceChildren(h('p', { class: 'hint error' }, errMsg(e))); }
   }
@@ -108,6 +109,14 @@ export async function mount(root, { arg } = {}) {
         : h('section', { class: 'card' }, h('h3', {}, 'Nothing left open'), h('p', { class: 'hint' }, 'Every booking is completed, cancelled or marked no-show, and nothing is waiting for approval.')));
     } else blocks.push(h('section', { class: 'card' }, h('span', { class: 'pill ok' }, `🔒 Closed ${new Date(S.closed.closed_at).toLocaleString('en-GB', { timeZone: 'Asia/Dubai' })}`), S.closed.note ? h('p', {}, S.closed.note) : null, S.closed.cash_counted != null ? h('p', { class: S.closed.cash_diff != 0 ? 'attn' : 'muted' }, `Cash: expected AED ${fm(S.closed.cash_expected)} · counted AED ${fm(S.closed.cash_counted)}${S.closed.cash_diff != 0 ? ` · difference AED ${fm(S.closed.cash_diff)}${S.closed.cash_reason ? ' (' + S.closed.cash_reason + ')' : ''}` : ''}`) : null));
 
+    const missing = S.issues.filter(i => i.kind === 'missing'), differs = S.issues.filter(i => i.kind === 'differs');
+    if (S.issues.length) blocks.push(h('section', { class: 'card' }, h('h3', {}, closed ? 'Invoice checks recorded at closing' : 'Invoice checks'),
+      h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' },
+        h('thead', {}, h('tr', {}, ['Card', 'Customer', 'Issue', ''].map(t => h('th', {}, t)))),
+        h('tbody', {}, S.issues.map(i => h('tr', {}, h('td', {}, i.ref), h('td', {}, i.customer),
+          h('td', {}, h('span', { class: 'warn-pill' }, i.kind === 'missing' ? 'Invoice missing' : `POS total differs: ${money(i.pos_total)} vs ${money(i.card_total)}`)),
+          h('td', { class: 'no-print' }, !closed && front ? h('a', { class: 'btn small', href: `#/jobcards/${i.booking_id}` }, i.kind === 'missing' ? 'Add invoice' : 'Review') : null)))))),
+      closed ? null : h('p', { class: 'hint' }, 'A missing invoice stops the day from closing. A total that differs needs a note, then the day can close.')));
     const sales = sum(s.jobs, j => j.total), vat = sum(s.jobs, j => j.vat), net = sales - vat, refunds = sum(s.refunds, r => r.amount);
     blocks.push(
       h('div', { class: 'kpis' },
@@ -127,7 +136,7 @@ export async function mount(root, { arg } = {}) {
       h('button', { class: 'btn', type: 'button', onclick: exportExcel }, 'Download Excel'),
       h('button', { class: 'btn', type: 'button', onclick: printReport }, 'Download PDF'),
     ];
-    if (!closed && front) acts.push(h('button', { class: 'btn primary', type: 'button', disabled: open.length > 0, onclick: async () => {
+    if (!closed && front) acts.push(h('button', { class: 'btn primary', type: 'button', disabled: open.length > 0 || missing.length > 0, onclick: async () => {
       if (!await confirmDialog(`Close ${fmtDayLong(S.day)}? The report is saved as it is now.`, 'Close the day')) return;
       const cashIn = sum((S.s.payments || []).filter(p => p.method === 'Cash'), p => p.amount), cashOut = sum((S.s.refunds || []).filter(p => p.method === 'Cash'), p => p.amount);
       const expected = Math.round((cashIn - cashOut) * 100) / 100;
@@ -136,7 +145,9 @@ export async function mount(root, { arg } = {}) {
       const diff = Math.round((Number(counted) - expected) * 100) / 100;
       let why = null;
       if (diff !== 0) { why = await askDialog({ title: 'Cash difference', message: `The drawer is ${diff < 0 ? 'short by' : 'over by'} AED ${fm(Math.abs(diff))}. Say why.`, label: 'Reason', okLabel: 'Close the day', danger: true }); if (why === null) return; }
-      try { await closeDay(S.day, null, Number(counted), why); toast('Day closed', 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); }
+      let note = null;
+      if (differs.length) { note = await askDialog({ title: 'POS totals that differ', message: `${differs.length} card(s) have a POS total that differs from the card total. Write a note about it.`, label: 'Note', okLabel: 'Close the day', danger: true }); if (note === null) return; }
+      try { await closeDay(S.day, note, Number(counted), why); toast('Day closed', 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); }
     } }, 'Close the day'));
     if (closed && role === 'manager') acts.push(h('button', { class: 'btn danger-ghost', type: 'button', onclick: async () => {
       const why = await askDialog({ title: 'Reopen this day', message: 'The saved report is removed and the day can be closed again. This is recorded in the audit log.', label: 'Reason', okLabel: 'Reopen', danger: true }); if (why === null) return;

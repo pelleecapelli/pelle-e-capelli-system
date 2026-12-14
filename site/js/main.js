@@ -1,8 +1,8 @@
-import { CONFIG } from './config.js?v=202612141408';
-const BUILD = '202612141408'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612141408';
-import { icon } from './icons.js?v=202612141408';
-import { todayKey, weekdayOf } from './logic.js?v=202612141408';
+import { CONFIG } from './config.js?v=202612141435';
+const BUILD = '202612141435'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612141435';
+import { icon } from './icons.js?v=202612141435';
+import { todayKey, weekdayOf } from './logic.js?v=202612141435';
 
 const ROUTES = {
   dashboard: { label: 'Dashboard',   icon: 'dashboard', roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },
@@ -173,6 +173,16 @@ function buildShell() {
   shell.append(side, h('div', { class: 'backdrop', onclick: closeDrawer }),
     h('div', { class: 'content' }, h('div', { id: 'banner-root' }), h('main', { id: 'main', class: 'main' })));
   backupBanner();
+  versionBanner();
+}
+
+// Managers see a red banner when the database is behind the website (a patch was missed)
+async function versionBanner() {
+  if (store.state.profile.role !== 'manager') return;
+  const lvl = await store.dbPatchLevel();
+  if (lvl >= store.REQUIRED_PATCH) return;
+  const box = document.getElementById('banner-root');
+  box.before(h('div', { class: 'banner banner-red' }, h('span', {}, `The database is at Patch ${lvl || 'unknown'} but this website needs Patch ${store.REQUIRED_PATCH}. Run the missing patch file in Supabase → SQL Editor before using it.`)));
 }
 
 // Remind the manager and owner when no backup was downloaded for 7 days, or on the backup day set in Setup

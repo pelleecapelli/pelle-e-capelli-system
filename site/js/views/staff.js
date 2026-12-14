@@ -1,6 +1,6 @@
-import { state, fetchStaff, staffAdmin, staffOpenWork, reassignUpcoming, auditStaff } from '../store.js?v=202612141408';
-import { h, toast, errMsg, openModal, setKids, confirmDialog } from '../ui.js?v=202612141408';
-import { WEEKDAYS, fmtDateTime } from '../logic.js?v=202612141408';
+import { state, fetchStaff, staffAdmin, staffOpenWork, reassignUpcoming, auditStaff } from '../store.js?v=202612141435';
+import { h, toast, errMsg, openModal, setKids, confirmDialog } from '../ui.js?v=202612141435';
+import { WEEKDAYS, fmtDateTime } from '../logic.js?v=202612141435';
 
 const ROLE_LABEL = { reception: 'Reception', technician: 'Technician', manager: 'Manager', owner: 'Owner' };
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
@@ -101,13 +101,21 @@ export async function mount(root) {
       [{ label: 'Set password', class: 'primary', onClick: async close => { try { await staffAdmin('set_password', { user_id: p.user_id, password: pwb.pw.value }); toast('Password changed', 'success'); close(); } catch (e) { toast(errMsg(e), 'error'); } } }]);
   }
 
+  // a login nobody uses is a risk (a leaver's account stays open): flag active logins unused for 30+ days
+  const STALE_DAYS = 30;
+  const daysUnused = p => (p.last_sign_in_at ? Math.floor((Date.now() - Date.parse(p.last_sign_in_at)) / 86400000) : null);
+  const isStale = p => !S.error && p.active !== false && (p.last_sign_in_at ? daysUnused(p) >= STALE_DAYS : true);
+  const staleTag = p => (isStale(p) ? h('span', { class: 'warn-pill', style: 'margin-left:.4rem' }, p.last_sign_in_at ? `${daysUnused(p)} days` : 'Never signed in') : null);
+
   function draw() {
+    const stale = S.staff.filter(isStale);
     setKids(body,
+      stale.length ? h('div', { class: 'warn-box' }, `${stale.length} login${stale.length > 1 ? 's have' : ' has'} not been used for ${STALE_DAYS}+ days (or never signed in): ${stale.map(p => p.full_name || p.email).join(', ')}. If the person has left, switch their login off today.`) : null,
       S.error ? h('div', { class: 'banner' }, h('span', {}, `Account management is not switched on yet (${S.error}). Follow “Staff accounts” in the go-live guide to deploy it. Roles shown below come from the database.`)) : null,
       h('section', { class: 'card' }, h('div', { class: 'row gap spread' }, h('h3', {}, 'Staff logins'), h('button', { class: 'btn small primary', type: 'button', disabled: !!S.error, onclick: () => staffDialog() }, '+ New login')),
         h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' }, h('thead', {}, h('tr', {}, ['Name', 'Email', 'Role', 'Technician', 'Last sign-in', 'Status', ''].map(t => h('th', {}, t)))),
           h('tbody', {}, S.staff.map(p => h('tr', { class: p.active ? '' : 'muted' }, h('td', {}, p.full_name || '—', p.user_id === state.user?.id ? h('span', { class: 'pill' }, 'you') : null), h('td', {}, p.email), h('td', {}, ROLE_LABEL[p.role] || h('span', { class: 'error' }, 'no role')),
-            h('td', {}, p.technician_id ? state.technicians.find(t => t.id === p.technician_id)?.name || '' : (p.role === 'technician' ? h('span', { class: 'flag' }, 'Not added in Setup yet') : '')), h('td', {}, p.last_sign_in_at ? fmtDateTime(p.last_sign_in_at) : '—'), h('td', {}, p.active ? h('span', { class: 'pill ok' }, 'Active') : h('span', { class: 'pill' }, 'Off')),
+            h('td', {}, p.technician_id ? state.technicians.find(t => t.id === p.technician_id)?.name || '' : (p.role === 'technician' ? h('span', { class: 'flag' }, 'Not added in Setup yet') : '')), h('td', {}, p.last_sign_in_at ? fmtDateTime(p.last_sign_in_at) : '—', staleTag(p)), h('td', {}, p.active ? h('span', { class: 'pill ok' }, 'Active') : h('span', { class: 'pill' }, 'Off')),
             h('td', { class: 'row gap' }, h('button', { class: 'btn small', type: 'button', disabled: !!S.error, onclick: () => staffDialog(p) }, 'Edit'), h('button', { class: 'btn small', type: 'button', disabled: !!S.error, onclick: () => passwordDialog(p) }, 'Password'), p.user_id === state.user?.id ? null : h('button', { class: 'btn small danger-ghost', type: 'button', disabled: !!S.error, onclick: () => removeLogin(p) }, 'Remove')))))))));
   }
 

@@ -1,5 +1,5 @@
 // Pure scheduling / money logic — no DOM, no network, so it can be unit-tested.
-import { CONFIG } from './config.js?v=202612141408';
+import { CONFIG } from './config.js?v=202612141435';
 
 const pad = n => String(n).padStart(2, '0');
 export const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -247,4 +247,26 @@ export function rankServices(items, q, limit = 5) {
   };
   const all = items.map(it => ({ it, k: rank(it) })).filter(x => x.k < 9).sort((a, b) => a.k - b.k || a.it.name.localeCompare(b.it.name));
   return { shown: all.slice(0, limit).map(x => x.it), total: all.length };
+}
+
+// ---- POS invoice numbers ----
+export const invoiceKey = t => String(t ?? '').replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+// '' when the number looks usable, otherwise what is wrong with it
+export function invoiceProblem(t) {
+  const k = invoiceKey(t);
+  if (!k) return '';
+  if (k.length < 3 || !/[0-9]/.test(k) || /^(.)\1*$/.test(k)) return 'This does not look like an invoice number.';
+  return '';
+}
+
+// Price changes bigger than 30% (either way) deserve a second look, to catch typing slips such as 1500 for 150
+export function bigPriceChanges(oldRow, newRow, keys = [['price_is', 'Salon price'], ['price_hs', 'Home price']], limit = 0.3) {
+  const out = [];
+  for (const [k, label] of keys) {
+    const a = Number(oldRow?.[k]), b = Number(newRow?.[k]);
+    if (oldRow?.[k] == null || newRow?.[k] == null || !(a > 0) || !Number.isFinite(b)) continue;
+    const pct = (b - a) / a;
+    if (Math.abs(pct) > limit + 1e-9) out.push({ label, from: a, to: b, pct });
+  }
+  return out;
 }

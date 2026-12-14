@@ -1,10 +1,10 @@
 import {
   state, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
-  customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund, reassignLine,
-} from '../store.js?v=202612141408';
-import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612141408';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612141408';
-import { pickService } from '../picker.js?v=202612141408';
+  customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, addInvoice, reopenBooking, requestRefund, decideRefund, reassignLine,
+} from '../store.js?v=202612141435';
+import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612141435';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612141435';
+import { pickService } from '../picker.js?v=202612141435';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -74,12 +74,23 @@ async function detail(root, id) {
   const field = (label, el) => h('label', { class: 'field' }, h('span', {}, label), el);
   const payMethods = () => state.settings.payment_methods?.length ? state.settings.payment_methods : ['Cash', 'Card', 'Bank transfer', 'Other'];
   const tipMethods = () => payMethods().filter(m => m !== 'Cash');
-  const S = { invoice: '', tipMethod: 'Card', tipAmount: '', splitOpen: false, split: {} };
+  const S = { invoice: '', posTotal: '', posNA: false, tipMethod: 'Card', tipAmount: '', splitOpen: false, split: {} };
 
   async function load() {
     try { const [jb, fl, nt] = await Promise.all([fetchJobCard(id), customerFlagForBooking(id), fetchBookingNotes(id).catch(() => [])]); draw(jb, fl, nt || []); } catch (e) { box.replaceChildren(h('p', { class: 'hint error' }, errMsg(e))); }
   }
   async function act(fn, msg) { try { await fn(); if (msg) toast(msg, 'success'); await load(); } catch (e) { toast(errMsg(e), 'error'); } }
+  function addInvoiceDialog(b) {
+    const inv = h('input', { type: 'text', placeholder: 'Invoice no. from the POS', autocomplete: 'off' });
+    const tot = h('input', { type: 'number', min: 0, step: '0.01', inputmode: 'decimal', placeholder: 'Total on the POS invoice' });
+    openModal('Add invoice number', h('div', { class: 'stack' }, h('p', { class: 'muted' }, `${b.ref} · ${b.customer_name}. Nothing else on a completed card can be changed. This is recorded in the Audit log.`),
+      field('Invoice number *', inv), field('POS invoice total (AED) *', tot)),
+      [{ label: 'Save', class: 'primary', onClick: async close => {
+        const prob = invoiceProblem(inv.value); if (!inv.value.trim() || prob) throw new Error(prob || 'Enter the invoice number');
+        if (tot.value === '' || +tot.value < 0) throw new Error('Enter the invoice total from the POS');
+        await addInvoice(b.id, inv.value.trim(), +tot.value); toast('Invoice added', 'success'); close(); load();
+      } }]);
+  }
   const asPrompt = (title, body, label, fn, cls = 'primary') => openModal(title, body, [{ label, class: cls, onClick: async close => { await fn(); close(); } }]);
 
   function priceDialog(l) {
@@ -301,7 +312,22 @@ async function detail(root, id) {
       const markDone = ['Arrived', 'In Progress'].includes(b.status) ? btn('Mark service done myself', 'small', async () => {
         if (await confirmDialog('The technician has not marked this service as done. Mark it done on their behalf? This is recorded in the log.', 'Mark as done')) act(() => setStatus(b.id, 'Service Done'), 'Marked as done');
       }) : null;
-      const inv = h('input', { type: 'text', placeholder: 'Invoice no. from the invoicing system (optional)', value: S.invoice, oninput: () => { S.invoice = inv.value; } });
+      const inv = h('input', { type: 'text', placeholder: 'Invoice no. from the POS', value: S.invoice, autocomplete: 'off', oninput: () => { S.invoice = inv.value; drawInv(); } });
+      const posTotal = h('input', { type: 'number', min: 0, step: '0.01', inputmode: 'decimal', placeholder: `Total on the POS invoice, card total is ${money(tot.total)}`, value: S.posTotal, oninput: () => { S.posTotal = posTotal.value; drawInv(); } });
+      const posNA = h('input', { type: 'checkbox', checked: S.posNA, onchange: () => { S.posNA = posNA.checked; drawInv(); } });
+      const invMsg = h('div', {});
+      const invFields = h('div', { class: 'stack' });
+      function invOk() { return S.posNA || (S.invoice.trim() && !invoiceProblem(S.invoice) && S.posTotal !== '' && +S.posTotal >= 0); }
+      function drawInv() {
+        const prob = S.posNA ? '' : invoiceProblem(S.invoice);
+        const diff = !S.posNA && S.posTotal !== '' && Math.abs(+S.posTotal - tot.total) > 0.004;
+        invFields.style.display = S.posNA ? 'none' : '';
+        setKids(invMsg, prob ? h('p', { class: 'hint error' }, prob) : null,
+          diff ? h('p', { class: 'warn-box' }, `The POS total (${money(+S.posTotal)}) is different from the card total (${money(tot.total)}). You can still complete; the card will be flagged for the manager.`) : null,
+          S.posNA ? h('p', { class: 'warn-box' }, 'This card will show "Invoice missing". Add the invoice number later from the card; the day cannot be closed until it is added.') : null);
+        if (typeof doneBtn !== 'undefined') doneBtn.disabled = !ready || !invOk();
+      }
+      invFields.append(field('Invoice number *', inv), field('POS invoice total (AED) *', posTotal));
       const tipMethod = h('select', { onchange: () => { S.tipMethod = tipMethod.value; } }, tipMethods().map(m => h('option', { value: m, selected: m === S.tipMethod }, m)));
       const tipAmount = h('input', { type: 'number', min: 0, step: '0.01', placeholder: 'Tip amount (card / transfer only)', value: S.tipAmount, style: 'width:200px',
         oninput: () => { S.tipAmount = tipAmount.value; drawSplit(); } });
@@ -319,17 +345,20 @@ async function detail(root, id) {
         setKids(splitBox, h('div', { class: 'row gap wrap' }, ins), h('p', { class: 'hint' }, 'The amounts must add up to the tip. ', h('a', { href: '#', onclick: e => { e.preventDefault(); S.splitOpen = false; drawSplit(); } }, 'Back to proportional')));
       }
       drawSplit();
+      const doneBtn = btn('Complete job card', 'primary', async () => {
+        if (!invOk()) return toast('Enter the invoice number and the POS total, or tick that the POS is not available', 'error');
+        if (!await confirmDialog(`Complete this job card for ${money(tot.total)}? It will be locked.`, 'Complete')) return;
+        const amt = +S.tipAmount || 0;
+        const tips = amt > 0 ? [{ method: S.tipMethod, amount: amt, ...(S.splitOpen ? { split: S.split } : {}) }] : [];
+        act(() => completeBooking(b.id, S.posNA ? null : S.invoice.trim(), tips, S.posNA ? null : +S.posTotal, S.posNA), 'Job card completed');
+      }, ready ? {} : { disabled: true });
       completeCard = h('section', { class: 'card' }, h('h3', {}, 'Complete the job card'),
         h('ul', { class: 'checks' }, checks.map(([ok, t], i) => h('li', { class: ok ? 'ok' : 'no' }, `${t} `, i === 0 && !ok ? markDone : null))),
-        field('Invoice number', inv),
+        invFields, h('label', { class: 'check' }, posNA, ' POS is not available, I will add the invoice later'), invMsg,
         h('div', { class: 'field' }, h('span', {}, 'Tip (optional)'), h('div', { class: 'row gap wrap' }, tipMethod, tipAmount)), splitBox,
         h('p', { class: 'hint' }, 'Cash tips handed straight to the technician are not recorded.'),
-        btn('Complete job card', 'primary', async () => {
-          if (!await confirmDialog(`Complete this job card for ${money(tot.total)}? It will be locked.`, 'Complete')) return;
-          const amt = +S.tipAmount || 0;
-          const tips = amt > 0 ? [{ method: S.tipMethod, amount: amt, ...(S.splitOpen ? { split: S.split } : {}) }] : [];
-          act(() => completeBooking(b.id, S.invoice.trim() || null, tips), 'Job card completed');
-        }, ready ? {} : { disabled: true }));
+        doneBtn);
+      drawInv();
     }
 
     // ---- completed: lock, tips, refunds ----
@@ -350,7 +379,11 @@ async function detail(root, id) {
           async () => { if (!reason.value.trim()) throw new Error('Give a reason'); await reopenBooking(b.id, reason.value.trim()); toast('Reopened', 'success'); load(); });
       });
       doneCard = h('section', { class: 'card locked' }, h('h3', {}, '🔒 Completed'),
-        h('p', { class: 'muted' }, `Completed ${b.completed_at ? fmtDateTime(b.completed_at) : ''}${b.external_invoice_no ? ` · Invoice ${b.external_invoice_no}` : ''}`),
+        h('p', { class: 'muted' }, `Completed ${b.completed_at ? fmtDateTime(b.completed_at) : ''}${b.external_invoice_no ? ` · Invoice ${b.external_invoice_no}` : ''}${b.pos_total != null ? ` · POS total ${money(b.pos_total)}` : ''}`),
+        b.invoice_pending ? h('div', { class: 'warn-box row gap spread' }, h('span', {}, 'Invoice missing: the POS was not available when this card was completed.'),
+          front ? btn('Add invoice', 'small primary', () => addInvoiceDialog(b)) : null) : null,
+        !b.invoice_pending && b.pos_total != null && Math.abs(Number(b.pos_total) - paid) > 0.004
+          ? h('div', { class: 'warn-box' }, `The POS total (${money(b.pos_total)}) is different from the card total (${money(paid)}). The manager will review it at the day close.`) : null,
         tips.length ? h('div', {}, h('strong', {}, 'Tips: '), tips.map(t => `${techName(t.technician_id)} ${money(t.amount)} (${t.method}${t.status === 'paid' ? ', paid' : ', owed'})`).join(' · ')) : null,
         refunds.length ? h('table', { class: 'tbl' }, h('tbody', {}, refunds.map(r => h('tr', {},
           h('td', {}, `Refund ${money(r.amount)} · ${r.method}`), h('td', { class: 'muted' }, r.reason), h('td', {}, h('span', { class: `badge ds-${r.status === 'requested' ? 'pending' : r.status}` }, r.status)),

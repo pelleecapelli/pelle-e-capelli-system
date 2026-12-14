@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612141408';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612141408';
+import { CONFIG } from './config.js?v=202612141435';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612141435';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -227,7 +227,13 @@ export const requestDiscount = (id, pct, reason, note = null) => rpc('request_di
 export const decideDiscount = (id, approve, note = null) => rpc('decide_discount', { p_booking: id, p_approve: approve, p_note: note });
 export const addPayment = (id, method, amount, reference = null) => rpc('add_payment', { p_booking: id, p_method: method, p_amount: amount, p_reference: reference });
 export const removePayment = id => rpc('remove_payment', { p_payment: id });
-export const completeBooking = (id, invoiceNo = null, tips = []) => rpc('complete_booking', { p_booking: id, p_invoice_no: invoiceNo, p_tips: tips });
+export const completeBooking = (id, invoiceNo = null, tips = [], posTotal = null, posUnavailable = false) => rpc('complete_booking', { p_booking: id, p_invoice_no: invoiceNo, p_tips: tips, p_pos_total: posTotal, p_pos_unavailable: posUnavailable });
+export const addInvoice = (id, invoiceNo, posTotal) => rpc('add_invoice', { p_booking: id, p_invoice_no: invoiceNo, p_pos_total: posTotal });
+export const dayInvoiceIssues = day => rpc('day_invoice_issues', { p_day: day });
+// the website needs the database to be at this patch (see Setup, Database version)
+export const REQUIRED_PATCH = 23;
+export async function dbPatchLevel() { try { return Number(await rpc('db_patch_level')) || 0; } catch { return 0; } }
+export async function fetchPatchLog() { return ok(await sb.from('patch_log').select('*').order('patch', { ascending: false })); }
 export const reopenBooking = (id, reason) => rpc('reopen_booking', { p_booking: id, p_reason: reason });
 export const requestRefund = (id, amount, method, reason, reverseTip = false) => rpc('request_refund', { p_booking: id, p_amount: amount, p_method: method, p_reason: reason, p_reverse_tip: reverseTip });
 export const decideRefund = (id, approve, note = null) => rpc('decide_refund', { p_refund: id, p_approve: approve, p_note: note });
@@ -353,7 +359,7 @@ export async function runBackup(confirmSaved) {
   else saveFile(json, jsonName);
   data.excelFailed = false;
   try {
-    const { backupWorkbook } = await import('./backupxls.js?v=202612141408');
+    const { backupWorkbook } = await import('./backupxls.js?v=202612141435');
     const buf = await (await backupWorkbook(data)).xlsx.writeBuffer();
     await new Promise(r => setTimeout(r, 400)); // some browsers drop a second download that starts in the same instant
     saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), xlsName);
