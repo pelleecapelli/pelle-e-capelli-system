@@ -1,5 +1,5 @@
 // Excel workbooks with real tables (filters, frozen header, number formats, totals). Built in the browser with ExcelJS (loaded on first use).
-import { salonName } from './store.js?v=202612140845';
+import { salonName } from './store.js?v=202612140855';
 
 const LIB = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
 let libPromise = null;
@@ -117,4 +117,20 @@ export async function readXlsx(file, sheetName) {
   const out = [];
   ws.eachRow({ includeEmpty: false }, row => { const a = Array.from({ length: row.cellCount }, (_, i) => plain(row.getCell(i + 1).value)); a.rn = row.number; out.push(a); });
   return out;
+}
+
+// A plain one-sheet workbook with the header on row 1 and the data right below it (the layout Import Excel reads back).
+// lists: {columnNumber: '"A,B"'} adds a drop-down to that column.
+export async function downloadSheet({ fileName, sheet, cols, rows, lists = {} }) {
+  const X = await loadLib(); const wb = new X.Workbook(); const ws = wb.addWorksheet(sheet, { views: [{ state: 'frozen', ySplit: 1 }] });
+  ws.columns = cols.map(([header, width]) => ({ header, width }));
+  const head = ws.getRow(1); head.font = { bold: true, color: { argb: 'FFFFFFFF' } }; head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B2A5C' } }; head.alignment = { vertical: 'middle' }; head.height = 22;
+  rows.forEach(r => ws.addRow(r.map(v => v ?? null)));
+  const last = Math.max(ws.rowCount, 2) + 100;
+  cols.forEach(([h], i) => { const c = ws.getColumn(i + 1); if (/price/i.test(h)) c.numFmt = '#,##0.00'; });
+  for (const [col, list] of Object.entries(lists)) for (let r = 2; r <= last; r++) ws.getCell(r, +col).dataValidation = { type: 'list', allowBlank: true, formulae: [list] };
+  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
+  const buf = await wb.xlsx.writeBuffer(); const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = String(fileName).replace(/[&#'"\\/:*?<>|]/g, '') + '.xlsx';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }

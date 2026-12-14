@@ -1,8 +1,8 @@
-import { state, daySummary, closeDay, reopenDay, fetchClose, salonName, logoUrl } from '../store.js?v=202612140845';
-import { h, toast, errMsg, money, confirmDialog } from '../ui.js?v=202612140845';
-import { downloadXlsx } from '../xlsx.js?v=202612140845';
-import { CONFIG } from '../config.js?v=202612140845';
-import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612140845';
+import { state, daySummary, closeDay, reopenDay, fetchClose, salonName, logoUrl } from '../store.js?v=202612140855';
+import { h, toast, errMsg, money, confirmDialog } from '../ui.js?v=202612140855';
+import { downloadXlsx } from '../xlsx.js?v=202612140855';
+import { CONFIG } from '../config.js?v=202612140855';
+import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612140855';
 
 const num = v => Number(v || 0);
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);

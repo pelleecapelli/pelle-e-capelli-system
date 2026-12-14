@@ -524,3 +524,6 @@ fieldset .check { width: auto; display: flex; }
 .cal-block.tiny span, .cal-block.tiny small { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .cal-block.tiny small::before { content: '· '; }
 .jc-bar select { min-height: 40px; }
+
+.tbl tr.pick { cursor: pointer; } .tbl tr.pick:hover { background: #eef1fb; }
+.jc-nav input[type=date] { min-height: 40px; }

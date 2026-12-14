@@ -1,7 +1,7 @@
-import { state, listCustomers, updateCustomer, fetchCustomerBookings, techName } from '../store.js?v=202612140845';
-import { downloadXlsx } from '../xlsx.js?v=202612140845';
-import { h, toast, errMsg, money, debounce, openModal, statusBadge, setKids, flagBanner } from '../ui.js?v=202612140845';
-import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612140845';
+import { state, listCustomers, updateCustomer, fetchCustomerBookings, techName } from '../store.js?v=202612140855';
+import { downloadXlsx } from '../xlsx.js?v=202612140855';
+import { h, toast, errMsg, money, debounce, openModal, statusBadge, setKids, flagBanner } from '../ui.js?v=202612140855';
+import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612140855';
 
 export async function mount(root) {
   const S = { all: [], term: '', sort: 'recent', filter: 'All' };
@@ -85,7 +85,9 @@ export async function mount(root) {
       h('label', { class: 'field' }, h('span', {}, `Notes (${c.phone})`), notes),
       flagBox,
       history);
-    openModal(c.name, body, [{
+    const openCard = id => { closeCust(); location.hash = `#/jobcards/${id}`; };
+    let closeCust = () => {};
+    closeCust = openModal(c.name, body, [{
       label: 'Save changes', class: 'primary',
       onClick: async close => {
         if (!name.value.trim()) { toast('Name is required', 'error'); return; }
@@ -109,7 +111,7 @@ export async function mount(root) {
         h('h4', {}, 'Booking history'),
         bookings.length ? h('table', { class: 'tbl' },
           h('thead', {}, h('tr', {}, ['When', 'Services', 'Technician', 'Status'].map(t => h('th', {}, t)))),
-          h('tbody', {}, bookings.map(b => h('tr', {},
+          h('tbody', {}, bookings.map(b => h('tr', { class: 'pick', tabindex: '0', title: 'Open the job card', onclick: () => openCard(b.id), onkeydown: e => { if (e.key === 'Enter') openCard(b.id); } },
             h('td', {}, fmtDateTime(b.start_at)),
             h('td', {}, (b.booking_lines || []).filter(l => l.status === 'active').map(l => (l.qty > 1 ? `${l.name} ×${l.qty}` : l.name) + (l.kind === 'additional' ? ' (extra)' : '')).join(', ')),
             h('td', {}, [...new Set((b.booking_lines || []).map(l => techName(l.technician_id)))].join(', ')),

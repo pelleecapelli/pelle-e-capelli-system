@@ -1,10 +1,10 @@
 import {
-  state, fetchBookings, fetchJobCard, searchBookings, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
+  state, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund,
-} from '../store.js?v=202612140845';
-import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612140845';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612140845';
-import { pickService } from '../picker.js?v=202612140845';
+} from '../store.js?v=202612140855';
+import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612140855';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612140855';
+import { pickService } from '../picker.js?v=202612140855';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -42,6 +42,7 @@ async function list(root) {
       h('div', { class: 'jc-side' }, statusBadge(b.status), total != null ? h('span', { class: 'jc-total' }, money(total)) : null));
   }
   function draw() {
+    dateIn.value = S.date;
     label.textContent = S.term.length >= 2 ? 'Search results' : fmtDay(S.date, { weekday: 'long', day: 'numeric', month: 'long' });
     const rows = S.tech === 'all' ? S.rows : S.rows.filter(b => (b.booking_lines || []).some(l => l.status === 'active' && l.technician_id === S.tech));
     const counts = {}; rows.forEach(b => { counts[b.status] = (counts[b.status] || 0) + 1; });
@@ -54,11 +55,12 @@ async function list(root) {
   }
   const go = n => { S.date = addDays(S.date, n); S.term = ''; search.value = ''; load(); };
   const search = h('input', { type: 'search', placeholder: 'Search mobile number, name or reference…', 'aria-label': 'Search job cards', oninput: debounce(() => { S.term = search.value.trim(); load(); }, 300) });
+  const dateIn = h('input', { type: 'date', 'aria-label': 'Choose a date', onchange: () => { if (dateIn.value) { S.date = dateIn.value; S.term = ''; search.value = ''; load(); } } });
   const techSel = h('select', { 'aria-label': 'Filter by technician', onchange: () => { S.tech = techSel.value; draw(); } },
     h('option', { value: 'all' }, 'All technicians'), ...state.technicians.filter(t => t.active).map(t => h('option', { value: t.id }, t.name)));
   root.replaceChildren(h('h2', { class: 'view-title' }, 'Job cards'),
     h('div', { class: 'jc-bar' },
-      h('div', { class: 'jc-nav' }, h('button', { class: 'btn', 'aria-label': 'Previous day', onclick: () => go(-1) }, '‹'), h('button', { class: 'btn', onclick: () => { S.date = todayKey(); S.term = ''; search.value = ''; load(); } }, 'Today'), h('button', { class: 'btn', 'aria-label': 'Next day', onclick: () => go(1) }, '›'), label),
+      h('div', { class: 'jc-nav' }, h('button', { class: 'btn', 'aria-label': 'Previous day', onclick: () => go(-1) }, '‹'), h('button', { class: 'btn', onclick: () => { S.date = todayKey(); S.term = ''; search.value = ''; load(); } }, 'Today'), h('button', { class: 'btn', 'aria-label': 'Next day', onclick: () => go(1) }, '›'), dateIn, label),
       search, techSel),
     chips, box);
   await load();
@@ -299,11 +301,15 @@ async function detail(root, id) {
       const refundable = round2(paid - refunded);
       const ra = [];
       if (front && refundable > 0.004) ra.push(btn('Request refund', 'small', () => refundDialog(b, refundable)));
-      if (isManager) ra.push(btn('Reopen job card', 'small', () => {
+      if (isManager) { const slot = h('span', {}); ra.push(slot); fetchClose(dateKey(new Date(b.completed_at || b.start_at))).then(c => {
+        if (c) slot.replaceChildren(h('span', { class: 'hint' }, 'This day is closed. Reopen the day (Close the day) before this job card can be reopened.'));
+        else slot.replaceChildren(reopenBtn);
+      }).catch(() => slot.replaceChildren(reopenBtn)); }
+      const reopenBtn = btn('Reopen job card', 'small', () => {
         const reason = h('input', { type: 'text', placeholder: 'Reason (required)' });
         asPrompt('Reopen job card', h('div', { class: 'stack' }, h('p', {}, 'The job card becomes editable again. This is logged.'), reason), 'Reopen',
           async () => { if (!reason.value.trim()) throw new Error('Give a reason'); await reopenBooking(b.id, reason.value.trim()); toast('Reopened', 'success'); load(); });
-      }));
+      });
       doneCard = h('section', { class: 'card locked' }, h('h3', {}, '🔒 Completed'),
         h('p', { class: 'muted' }, `Completed ${b.completed_at ? fmtDateTime(b.completed_at) : ''}${b.external_invoice_no ? ` · Invoice ${b.external_invoice_no}` : ''}`),
         tips.length ? h('div', {}, h('strong', {}, 'Tips: '), tips.map(t => `${techName(t.technician_id)} ${money(t.amount)} (${t.method}${t.status === 'paid' ? ', paid' : ', owed'})`).join(' · ')) : null,

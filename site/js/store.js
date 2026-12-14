@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612140845';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612140845';
+import { CONFIG } from './config.js?v=202612140855';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612140855';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -174,6 +174,8 @@ export async function updateCustomer(id, patch) {
 
 // ---- setup (manager) ------------------------------------------------------
 export async function saveSettings(patch) { ok(await sb.from('settings').update(patch).eq('id', 1)); }
+export async function deleteService(id) { ok(await sb.from('services').delete().eq('id', id)); }
+export async function setServiceActive(id, active) { ok(await sb.from('services').update({ active }).eq('id', id)); }
 export async function saveService(row) { return ok(await sb.from('services').upsert(row).select().single()); }
 // Removes a technician who has no history. With bookings or a login linked the database refuses (code 23503).
 // Links a technician login (profile) to its technician record, so the person sees their own day

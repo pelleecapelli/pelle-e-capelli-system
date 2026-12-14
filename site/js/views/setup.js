@@ -1,10 +1,10 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
-  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin, applyLogo } from '../store.js?v=202612140845';
-import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612140845';
-import { WEEKDAYS, todayKey } from '../logic.js?v=202612140845';
-import { downloadXlsx, readXlsx } from '../xlsx.js?v=202612140845';
-import { parseServiceRows, SVC_COLS } from '../svcimport.js?v=202612140845';
+  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin, applyLogo, deleteService, setServiceActive } from '../store.js?v=202612140855';
+import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612140855';
+import { WEEKDAYS, todayKey } from '../logic.js?v=202612140855';
+import { downloadSheet, readXlsx } from '../xlsx.js?v=202612140855';
+import { parseServiceRows, SVC_COLS } from '../svcimport.js?v=202612140855';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));
@@ -44,8 +44,20 @@ export async function mount(root) {
     f.cat = { get value() { return catSel.value === NEWC ? catNew.value : catSel.value; } };
     const staff = new Set(svc.id ? state.technicians.filter(t => state.techServices.get(t.id)?.has(svc.id)).map(t => t.id) : []);
     const staffBox = h('div', { class: 'daychecks' }, state.technicians.filter(t => t.active).map(t => { const b = h('input', { type: 'checkbox', checked: staff.has(t.id), onchange: () => (b.checked ? staff.add(t.id) : staff.delete(t.id)) }); return h('label', { class: 'check' }, b, t.name); }));
-    modal(svc.id ? `Edit ${svc.name}` : 'New service', h('div', {}, h('div', { class: 'grid2' }, field('Code', f.code), field('Name', f.name), field('Category', catWrap), field('Duration (minutes)', f.dur), field('Salon (IS) price', f.pis), field('Home (HS) price', f.phs)),
-      field('Price type', f.type), field('Technicians who can do it', staffBox), h('label', { class: 'check' }, f.active, ' Active (shown when booking)')), async () => {
+    let closeDlg = () => {};
+    const removeBtn = svc.id && canEdit ? h('button', { type: 'button', class: 'btn danger-ghost', onclick: async () => {
+      if (!await confirmDialog(`Delete ${svc.name}? This cannot be undone.`, 'Delete service', true)) return;
+      try { await deleteService(svc.id); toast(`${svc.name} deleted`, 'success'); closeDlg(); await refresh(); }
+      catch (e) {
+        if (e && (e.code === '23503' || /foreign key|violates/i.test(e.message || ''))) {
+          if (await confirmDialog(`${svc.name} is used in past bookings or combos, so deleting it would lose that history. Make it inactive instead? It will no longer appear when booking.`, 'Make inactive', true)) {
+            try { await setServiceActive(svc.id, false); toast(`${svc.name} is now inactive`, 'success'); closeDlg(); await refresh(); } catch (e2) { toast(errMsg(e2), 'error'); }
+          }
+        } else toast(errMsg(e), 'error');
+      }
+    } }, 'Delete service') : null;
+    closeDlg = modal(svc.id ? `Edit ${svc.name}` : 'New service', h('div', {}, h('div', { class: 'grid2' }, field('Code', f.code), field('Name', f.name), field('Category', catWrap), field('Duration (minutes)', f.dur), field('Salon (IS) price', f.pis), field('Home (HS) price', f.phs)),
+      field('Price type', f.type), field('Technicians who can do it', staffBox), h('label', { class: 'check' }, f.active, ' Active (shown when booking)'), removeBtn ? h('div', { style: 'margin-top:1rem' }, removeBtn) : null), async () => {
       if (!f.code.value.trim() || !f.name.value.trim() || (f.pis.value === '' && f.phs.value === '')) { toast('Code, name and at least one price (salon or home) are required', 'error'); return false; }
       return guard(async () => {
         const row = { code: f.code.value.trim().toUpperCase(), name: f.name.value.trim(), category: f.cat.value.trim() || 'General', duration_mins: Math.max(5, num(f.dur, 30)),
@@ -58,9 +70,9 @@ export async function mount(root) {
   }
   async function exportServices() {
     try {
-      await downloadXlsx({ fileName: `Services ${todayKey()}`, title: 'Service list', subtitle: 'Edit the rows, add new ones at the bottom, then use Import Excel. The Code column identifies a service.', summary: false,
-        tables: [{ sheet: 'Services', title: 'Service list', cols: [['Code', '', 14], ['Service', '', 34], ['Category', '', 18], ['Minutes', 'n'], ['Salon price (IS)', 'm'], ['Home price (HS)', 'm'], ['Price type', '', 14], ['Active', '', 10]],
-          rows: state.services.map(x => [x.code, x.name, x.category, x.duration_mins, x.price_is, x.price_hs, x.price_type === 'from' ? 'From' : 'Fixed', x.active ? 'Yes' : 'No']) }] });
+      await downloadSheet({ fileName: `Services ${todayKey()}`, sheet: 'Services', cols: [['Code', 14], ['Service', 34], ['Category', 18], ['Minutes', 10], ['Salon price (IS)', 16], ['Home price (HS)', 16], ['Price type', 12], ['Active', 9]],
+        rows: state.services.map(x => [x.code, x.name, x.category, x.duration_mins, x.price_is, x.price_hs, x.price_type === 'from' ? 'From' : 'Fixed', x.active ? 'Yes' : 'No']),
+        lists: { 7: '"Fixed,From"', 8: '"Yes,No"' } });
     } catch (e) { toast(errMsg(e), 'error'); }
   }
   async function importServices(file) {
