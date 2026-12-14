@@ -631,3 +631,8 @@ td.acts { white-space: normal; } td.acts .btn, td.acts button { margin: .15rem .
 .sch-blk { text-overflow: clip; } .sch-legend { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem; font-size: .8rem; }
 .sch-key { display: inline-block; width: 18px; height: 10px; border-radius: 3px; vertical-align: middle; position: static; margin-left: .5rem; box-shadow: none; }
 .sch-key.sch-offkey { background: repeating-linear-gradient(45deg, #ddd, #ddd 3px, #f3f3f3 3px, #f3f3f3 6px); }
+
+/* long technician lists: the timeline scrolls inside its box and the hours stay pinned */
+.sch-scroll { max-height: 480px; overflow: auto; border-radius: 10px; } .sch { overflow: visible; }
+.sch-axis { position: sticky; top: 0; z-index: 3; } .sch-more { padding: .5rem .6rem; border-bottom: 1px solid var(--line); background: #fff; }
+.sch-more { padding: .5rem 0 0; border: 0; background: none; }
