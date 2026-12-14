@@ -518,3 +518,9 @@ fieldset .check { width: auto; display: flex; }
 .logo { padding: 0 .1rem; }
 
 .tag { color: var(--ink); }
+
+/* short bookings (under about 30 minutes): everything on one line so the name and service are still readable */
+.cal-block.tiny { flex-direction: row; align-items: center; gap: .4rem; white-space: nowrap; padding-top: 0; padding-bottom: 0; }
+.cal-block.tiny span, .cal-block.tiny small { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cal-block.tiny small::before { content: '· '; }
+.jc-bar select { min-height: 40px; }

@@ -1,10 +1,10 @@
 import {
   state, fetchBookings, fetchJobCard, searchBookings, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund,
-} from '../store.js?v=202612140840';
-import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612140840';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612140840';
-import { pickService } from '../picker.js?v=202612140840';
+} from '../store.js?v=202612140845';
+import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612140845';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612140845';
+import { pickService } from '../picker.js?v=202612140845';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -14,7 +14,7 @@ export async function mount(root, { arg } = {}) {
 const STAGES = ['Confirmed', 'Arrived', 'In Progress', 'Service Done', 'Completed', 'Cancelled', 'No Show'];
 
 async function list(root) {
-  const S = { date: todayKey(), term: '', rows: [], filter: 'All', notes: new Set() };
+  const S = { date: todayKey(), term: '', rows: [], filter: 'All', tech: 'all', notes: new Set() };
   const chips = h('div', { class: 'jc-chips', role: 'tablist' });
   const box = h('div', { class: 'jc-list' });
   const label = h('strong', { class: 'jc-date' });
@@ -43,20 +43,23 @@ async function list(root) {
   }
   function draw() {
     label.textContent = S.term.length >= 2 ? 'Search results' : fmtDay(S.date, { weekday: 'long', day: 'numeric', month: 'long' });
-    const counts = {}; S.rows.forEach(b => { counts[b.status] = (counts[b.status] || 0) + 1; });
+    const rows = S.tech === 'all' ? S.rows : S.rows.filter(b => (b.booking_lines || []).some(l => l.status === 'active' && l.technician_id === S.tech));
+    const counts = {}; rows.forEach(b => { counts[b.status] = (counts[b.status] || 0) + 1; });
     const opts = ['All', ...STAGES.filter(x => counts[x])];
     if (!opts.includes(S.filter)) S.filter = 'All';
     setKids(chips, opts.map(o => h('button', { class: `jc-chip${S.filter === o ? ' on' : ''}`, role: 'tab', 'aria-selected': String(S.filter === o), onclick: () => { S.filter = o; draw(); } },
-      o, h('span', {}, String(o === 'All' ? S.rows.length : counts[o])))));
-    const shown = S.rows.filter(b => S.filter === 'All' || b.status === S.filter);
-    setKids(box, shown.length ? shown.map(rowFor) : [h('div', { class: 'jc-empty' }, S.rows.length ? 'Nothing with this status.' : 'No bookings for this day.')]);
+      o, h('span', {}, String(o === 'All' ? rows.length : counts[o])))));
+    const shown = rows.filter(b => S.filter === 'All' || b.status === S.filter);
+    setKids(box, shown.length ? shown.map(rowFor) : [h('div', { class: 'jc-empty' }, S.rows.length ? (S.tech !== 'all' && !rows.length ? 'No job cards for this technician.' : 'Nothing with this status.') : 'No bookings for this day.')]);
   }
   const go = n => { S.date = addDays(S.date, n); S.term = ''; search.value = ''; load(); };
   const search = h('input', { type: 'search', placeholder: 'Search mobile number, name or reference…', 'aria-label': 'Search job cards', oninput: debounce(() => { S.term = search.value.trim(); load(); }, 300) });
+  const techSel = h('select', { 'aria-label': 'Filter by technician', onchange: () => { S.tech = techSel.value; draw(); } },
+    h('option', { value: 'all' }, 'All technicians'), ...state.technicians.filter(t => t.active).map(t => h('option', { value: t.id }, t.name)));
   root.replaceChildren(h('h2', { class: 'view-title' }, 'Job cards'),
     h('div', { class: 'jc-bar' },
       h('div', { class: 'jc-nav' }, h('button', { class: 'btn', 'aria-label': 'Previous day', onclick: () => go(-1) }, '‹'), h('button', { class: 'btn', onclick: () => { S.date = todayKey(); S.term = ''; search.value = ''; load(); } }, 'Today'), h('button', { class: 'btn', 'aria-label': 'Next day', onclick: () => go(1) }, '›'), label),
-      search),
+      search, techSel),
     chips, box);
   await load();
   return { refresh: load };

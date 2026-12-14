@@ -1,9 +1,9 @@
-import { state, fetchBookings, isFrontDesk, techName, worksOn } from '../store.js?v=202612140840';
-import { h, toast, errMsg, money, statusBadge, setKids, debounce } from '../ui.js?v=202612140840';
+import { state, fetchBookings, isFrontDesk, techName, worksOn } from '../store.js?v=202612140845';
+import { h, toast, errMsg, money, statusBadge, setKids, debounce } from '../ui.js?v=202612140845';
 import {
   todayKey, addDays, startOfWeek, dayRange, fmtDay, timeKey, minutesOf, minutesToTime, weekdayOf,
   layoutLanes, dateKey, WEEKDAYS, jobTotals,
-} from '../logic.js?v=202612140840';
+} from '../logic.js?v=202612140845';
 
 const PPM = 1.5; // pixels per minute (45px per half hour)
 
@@ -103,11 +103,11 @@ export async function mount(root) {
         const bs = mine.length ? new Date(Math.min(...mine.map(l => +new Date(l.start_at)))) : new Date(b.start_at);
         const be = mine.length ? new Date(Math.max(...mine.map(l => +new Date(l.end_at)))) : new Date(b.end_at);
         const sm = minutesOf(timeKey(bs)), em = minutesOf(timeKey(be));
-        const top = (sm - open) * PPM, hgt = Math.max((em - sm) * PPM - 2, 20);
+        const top = (sm - open) * PPM, hgt = Math.max((em - sm) * PPM - 2, 24), tiny = hgt < 44;
         const w = 100 / it.lanes;
         const services = (b.booking_lines || []).filter(s => s.status === 'active' && (!col.tech || s.technician_id === col.tech)).map(s => s.name).join(', ');
         return h('button', {
-          class: `cal-block st-${b.status.toLowerCase().replace(/\s+/g, '-')}`,
+          class: `cal-block st-${b.status.toLowerCase().replace(/\s+/g, '-')}${tiny ? ' tiny' : ''}`,
           style: `top:${top}px;height:${hgt}px;left:calc(${it.lane * w}% + 2px);width:calc(${w}% - 4px)`,
           title: `${b.ref} · ${b.customer_name} · ${services}`,
           onclick: () => { location.hash = front ? `#/jobcards/${b.id}` : `#/myday/${dateKey(new Date(b.start_at))}`; },
