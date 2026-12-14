@@ -1,0 +1,47 @@
+add_booking_note(p_booking uuid, p_body text) | - | Y | Y | Y | -
+add_line(p_booking uuid, p_service uuid, p_qty integer, p_tech uuid, p_reason text) | - | Y | Y | Y | Y
+add_payment(p_booking uuid, p_method text, p_amount numeric, p_reference text) | - | - | Y | Y | -
+audit_list(p_area text, p_limit integer) | - | - | - | Y | Y
+audit_staff(p_user uuid, p_action text, p_detail jsonb) | - | - | - | Y | -
+backup_data() | - | - | - | Y | -
+booking_customer_flag(p_booking uuid) | - | Y | Y | Y | Y
+booking_notes_for(p_booking uuid) | - | Y | Y | Y | Y
+booking_totals(p_id uuid) | - | Y | Y | Y | Y
+cancel_line(p_line uuid, p_reason text, p_whole boolean) | - | - | Y | Y | -
+close_day(p_day date, p_note text, p_counted numeric, p_cash_reason text) | - | - | Y | Y | -
+commission_days(p_from date, p_to date) | - | Y | Y | Y | Y
+complete_booking(p_booking uuid, p_invoice_no text, p_tips jsonb) | - | - | Y | Y | -
+confirm_line(p_line uuid, p_accept boolean, p_reason text) | - | - | Y | Y | -
+create_booking(p_first text, p_last text, p_phone text, p_email text, p_notes text, p_start timestamp with time zone, p_location text, p_area uuid, p_building text, p_unit text, p_contact text, p_items jsonb) | - | - | Y | Y | -
+current_role_name() | - | Y | Y | Y | Y
+current_tech_id() | - | Y | Y | Y | Y
+dashboard_data(p_from date, p_to date) | - | Y | Y | Y | Y
+dashboard_extra(p_from date, p_to date) | - | Y | Y | Y | Y
+day_summary(p_day date) | - | - | Y | Y | Y
+decide_discount(p_booking uuid, p_approve boolean, p_note text) | - | - | - | Y | -
+decide_refund(p_refund uuid, p_approve boolean, p_note text) | - | - | - | Y | -
+edit_booking(p_id uuid, p_start timestamp with time zone, p_location text, p_area uuid, p_building text, p_unit text, p_contact text, p_notes text, p_items jsonb) | - | - | Y | Y | -
+exceptions_report(p_from date, p_to date) | - | - | - | Y | Y
+is_front_desk() | - | Y | Y | Y | Y
+last_backup() | - | Y | Y | Y | Y
+merge_customers(p_keep uuid, p_remove uuid) | - | - | - | Y | -
+note_backup() | - | - | - | Y | -
+pay_out_tips(p_tech uuid, p_note text) | - | - | Y | Y | -
+propose_price(p_line uuid, p_price numeric, p_reason text) | - | - | - | - | -
+reassign_line(p_line uuid, p_tech uuid, p_reason text) | - | - | Y | Y | -
+reassign_upcoming(p_from uuid, p_to uuid, p_reason text) | - | - | Y | Y | -
+reception_bonus_days(p_from date, p_to date) | - | - | Y | Y | Y
+remove_payment(p_payment uuid) | - | - | Y | Y | -
+reopen_booking(p_booking uuid, p_reason text) | - | - | - | Y | -
+reopen_day(p_day date, p_reason text) | - | - | - | Y | -
+report_data(p_from date, p_to date) | - | - | Y | Y | Y
+request_discount(p_booking uuid, p_pct numeric, p_reason text, p_note text) | - | - | Y | Y | -
+request_refund(p_booking uuid, p_amount numeric, p_method text, p_reason text, p_reverse_tip boolean) | - | - | Y | Y | -
+resolve_booking_note(p_note uuid) | - | - | Y | Y | -
+set_booking_status(p_id uuid, p_status text, p_reason text) | - | Y | Y | Y | Y
+set_line_price(p_line uuid, p_price numeric, p_reason text) | - | - | Y | Y | -
+set_technician_services(p_tech uuid, p_services uuid[]) | - | - | - | Y | -
+signoff_payout(p_id uuid) | - | - | - | Y | Y
+staff_open_work(p_user uuid) | - | - | - | Y | -
+technician_job_summary(p_booking uuid) | - | Y | Y | Y | Y
+works_on(p_tech uuid, p_date date) | - | Y | Y | Y | Y

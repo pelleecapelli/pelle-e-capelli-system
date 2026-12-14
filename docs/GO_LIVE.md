@@ -66,8 +66,8 @@ A free Supabase project is paused after about a week without use; opening the ap
 - Never paste the secret / service_role key or database password into the repo, a chat, or an email.
 - Staff passwords are only ever known to the staff member and the manager who set them.
 
-## Controls (Patches 13 to 21)
-Run in this order in Supabase → SQL Editor, before reloading the site: `patch_13_dashboard_extra.sql`, `patch_14_audit_log.sql`, `patch_15_reassign.sql`, `patch_16_close_controls.sql`, `patch_17_reports_merge_backup.sql`, `patch_18_audit_grant.sql`, `patch_19_merge_fixes.sql`, `patch_20_extras_rules.sql`, `patch_21_propose_price.sql`. Each is safe to run twice.
+## Controls (Patches 13 to 22)
+Run in this order in Supabase → SQL Editor, before reloading the site: `patch_13_dashboard_extra.sql`, `patch_14_audit_log.sql`, `patch_15_reassign.sql`, `patch_16_close_controls.sql`, `patch_17_reports_merge_backup.sql`, `patch_18_audit_grant.sql`, `patch_19_merge_fixes.sql`, `patch_20_extras_rules.sql`, `patch_21_propose_price.sql`, `patch_22_closed_day_guard.sql`. Each is safe to run twice.
 
 **Login lockout (Supabase setting, not part of the app):** Supabase dashboard → Authentication → Rate Limits (and Attack Protection / CAPTCHA where your plan offers it) to limit repeated sign-in attempts.
 
@@ -78,3 +78,13 @@ Run in this order in Supabase → SQL Editor, before reloading the site: `patch_
 **Who changes services (Patch 20):** before the technician starts (Confirmed or Arrived) reception or the manager uses Edit booking. After the technician presses Start, only the technician adds extras and reception or the manager confirms or rejects them (a rejection needs a reason and is shown to the technician). The manager can add an extra only with a reason, recorded in the Audit log. A service that still has to be done becomes its own booking: "Book another service" on the job card. Dry-run check: add a service at arrival, see it marked for the technician in the Start window, add an extra as the technician, reject one with a reason.
 
 **Final price of "from" services (Patch 21):** in the Service done window the technician proposes the final price (not below the starting price, with a reason if higher). Reception sees "Proposed by ..." and presses Accept or Change price. Nothing counts toward totals or commission until reception confirms. Dry-run check: propose a higher price, accept it, then complete the card.
+
+**Closed day guard (Patch 22):** once a day is closed, the database itself refuses to add or move a booking into that day, to complete a card while today is closed, or to request or approve a refund. To change anything, the manager reopens the day first (Close the day, then Reopen, with a reason). The same patch also locks the database functions against signed-out visitors.
+
+**After every patch, run the security check:** Supabase → SQL Editor → paste `supabase/checks/rls_check.sql` → Run. Sections 1, 2 and 3 must return no rows. Section 4 must also be empty after Patch 22; if a function is listed, tell the developer before opening the day.
+
+**Libraries:** the Supabase browser library is stored in the repo (`site/js/vendor/`), so the app no longer depends on an outside CDN and a changed or hacked CDN file cannot reach the salon. To update it, replace the file and its version in the file name, then change the one line in `site/index.html`.
+
+**Checks that run on a test database (developer):** `supabase/checks/role_matrix.sql` (who may call each function; compare with `role_matrix.expected.txt`), `role_matrix_data.sql` (real-booking role checks, all PASS), `commission_tests.sql` (worked commission examples, all PASS). Run them after any change to roles or commission.
+
+**Restore:** see `docs/RESTORE.md`. Practise it once on the test project before opening day.

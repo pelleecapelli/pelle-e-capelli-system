@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612141209';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612141209';
+import { CONFIG } from './config.js?v=202612141356';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612141356';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -168,15 +168,24 @@ export async function findCustomerByPhone(phone) {
   const stats = ok(await sb.from('customer_stats').select('*').eq('customer_id', c.id).maybeSingle());
   return { ...c, stats, viaOld };
 }
+// Supabase returns at most 1000 rows per request (whatever .limit() says), so a long table is read page by page.
+// `order` must name columns that make every row unique, or rows can repeat or go missing between pages.
+export async function pageAll(table, order, columns = '*') {
+  const rows = [];
+  for (let from = 0; ; from += 1000) {
+    let q = sb.from(table).select(columns); for (const c of order) q = q.order(c);
+    const { data, error } = await q.range(from, from + 999);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < 1000) return rows;
+  }
+}
 export async function listCustomers() {
-  const [cs, st] = await Promise.all([
-    sb.from('customers').select('*').order('name').limit(5000),
-    sb.from('customer_stats').select('*').limit(5000),
-  ]);
-  const stats = new Map(ok(st).map(s => [s.customer_id, s]));
+  const [cs, st] = await Promise.all([pageAll('customers', ['name', 'id']), pageAll('customer_stats', ['customer_id'])]);
+  const stats = new Map(st.map(s => [s.customer_id, s]));
   const alts = new Map();   // other numbers of a customer (Patch 19); none if the patch is not applied yet
-  try { const a = await sb.from('customer_phones').select('customer_id, phone, phone_norm').limit(5000); for (const x of a.data || []) alts.set(x.customer_id, [...(alts.get(x.customer_id) || []), x]); } catch { /* patch not applied yet */ }
-  return ok(cs).map(c => ({ ...c, stats: stats.get(c.id) || {}, alts: alts.get(c.id) || [] }));
+  try { for (const x of await pageAll('customer_phones', ['phone_norm'], 'customer_id, phone, phone_norm')) alts.set(x.customer_id, [...(alts.get(x.customer_id) || []), x]); } catch { /* Patch 19 not applied yet */ }
+  return cs.map(c => ({ ...c, stats: stats.get(c.id) || {}, alts: alts.get(c.id) || [] }));
 }
 export async function updateCustomer(id, patch) {
   return ok(await sb.from('customers').update(patch).eq('id', id).select().single());
@@ -258,15 +267,7 @@ const BACKUP_TABLES = [['settings', ['id']], ['areas', ['id']], ['technicians', 
 export async function exportBackup() {
   const out = { exported_at: new Date().toISOString(), tables: {}, skipped: [] };
   for (const [t, order] of BACKUP_TABLES) {
-    const rows = []; let failed = false;
-    for (let from = 0; ; from += 1000) {
-      let q = sb.from(t).select('*'); for (const c of order) q = q.order(c);
-      const { data, error } = await q.range(from, from + 999);
-      if (error) { failed = true; break; }
-      rows.push(...data);
-      if (data.length < 1000) break;
-    }
-    if (failed) out.skipped.push(t); else out.tables[t] = rows;
+    try { out.tables[t] = await pageAll(t, order); } catch { out.skipped.push(t); }
   }
   return out;
 }
@@ -352,7 +353,7 @@ export async function runBackup(confirmSaved) {
   else saveFile(json, jsonName);
   data.excelFailed = false;
   try {
-    const { backupWorkbook } = await import('./backupxls.js?v=202612141209');
+    const { backupWorkbook } = await import('./backupxls.js?v=202612141356');
     const buf = await (await backupWorkbook(data)).xlsx.writeBuffer();
     await new Promise(r => setTimeout(r, 400)); // some browsers drop a second download that starts in the same instant
     saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), xlsName);
