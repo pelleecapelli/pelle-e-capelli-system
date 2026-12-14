@@ -120,7 +120,7 @@ ul.plain { list-style: none; padding: 0; margin: .5rem 0; } ul.plain li { paddin
 fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 .5rem; } legend { font-weight: 700; font-size: .85rem; padding: 0 .3rem; } fieldset .check { width: 48%; }
 #toasts { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: .4rem; z-index: 300; align-items: center; width: min(560px, calc(100vw - 1.5rem)); }
 .toast { background: var(--navy); color: #fff; padding: .6rem 1rem; border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .25); transition: opacity .4s; max-width: 90vw; } .toast.error { background: #b42318; } .toast.success { background: var(--st-completed); } .toast.out { opacity: 0; }
-#login { min-height: 100vh; display: grid; place-items: center; padding: 1rem; } .login-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 2rem; width: min(380px, 100%); } .login-card h1 { font-size: 1.5rem; }
+#login { min-height: 100vh; } .login-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 2rem; width: min(380px, 100%); } .login-card h1 { font-size: 1.5rem; }
 
 /* print: only the invoice */
 #print-root { display: none; }
@@ -661,3 +661,31 @@ td.acts { white-space: normal; } td.acts .btn, td.acts button { margin: .15rem .
 .abs-pill { display: inline-block; font-size: .72rem; font-weight: 600; color: #b3261e; background: #fdeceb; border: 1px solid #f3c4c0; border-radius: 999px; padding: .1rem .5rem; margin-left: .4rem; white-space: nowrap; }
 
 .cal-block.abs-ev { outline: 2px solid #b3261e; outline-offset: -2px; } .cal-block .abs-tag { color: #b3261e; font-style: normal; font-weight: 600; font-size: .72rem; display: block; }
+
+/* sign-in page */
+.login-split { min-height: 100vh; display: grid; grid-template-columns: 1.05fr 1fr; }
+.login-art { background: #14182b; color: #fff; position: relative; overflow: hidden; padding: 3.5rem; display: flex; flex-direction: column; justify-content: space-between; }
+.login-art::before { content: ''; position: absolute; right: -160px; top: -160px; width: 520px; height: 520px; border-radius: 50%; border: 1px solid rgba(200, 150, 62, .35); }
+.login-art::after { content: ''; position: absolute; right: -60px; top: -60px; width: 320px; height: 320px; border-radius: 50%; border: 1px solid rgba(200, 150, 62, .2); }
+.login-art > * { position: relative; z-index: 1; }
+.login-art .login-glow, .login-glow { position: absolute; }
+.login-mono { width: 54px; height: 54px; border-radius: 50%; border: 1.5px solid var(--accent); display: grid; place-items: center; font-family: Georgia, "Times New Roman", serif; color: var(--accent); font-size: 1.2rem; letter-spacing: 1px; }
+.login-brand h1 { font-family: Georgia, "Times New Roman", serif; font-size: 2.6rem; line-height: 1.1; margin: 0; font-weight: 600; }
+.login-brand h1 span { color: var(--accent); display: block; }
+.login-rule { width: 56px; height: 2px; background: var(--accent); margin-top: 1.4rem; }
+.login-place { font-size: .78rem; color: #7d8299; letter-spacing: .04em; }
+.login-side { display: grid; place-items: center; padding: 2rem 1rem; background: var(--bg); }
+.login-split .login-card { width: min(340px, 100%); background: transparent; border: 0; padding: 0; }
+.login-split .login-card h2 { font-family: Georgia, "Times New Roman", serif; font-size: 1.6rem; margin: 0 0 .25rem; color: var(--ink); }
+.login-sub { margin: 0 0 1.2rem; }
+.login-split .login-card input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(200, 150, 62, .18); outline: none; }
+.login-split .login-card .btn.primary { margin-top: .6rem; padding: .8rem; font-weight: 700; }
+.login-foot { margin-top: 1rem; color: #8a8f9c; font-size: .78rem; text-align: center; }
+@media (max-width: 760px) {
+  .login-split { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .login-art { padding: 2rem 1.6rem 2.2rem; flex-direction: column; gap: 1rem; justify-content: flex-start; }
+  .login-art::before { right: -120px; top: -120px; width: 320px; height: 320px; } .login-art::after { display: none; }
+  .login-mono { width: 44px; height: 44px; font-size: 1rem; } .login-brand h1 { font-size: 1.9rem; } .login-brand h1 span { display: inline; }
+  .login-rule { margin-top: .8rem; } .login-place { display: none; }
+  .login-side { place-items: start center; padding: 1.8rem 1.4rem; }
+}

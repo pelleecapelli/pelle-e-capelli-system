@@ -1,8 +1,8 @@
-import { CONFIG } from './config.js?v=202612141651';
-const BUILD = '202612141651'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612141651';
-import { icon } from './icons.js?v=202612141651';
-import { todayKey, weekdayOf } from './logic.js?v=202612141651';
+import { CONFIG } from './config.js?v=202612141710';
+const BUILD = '202612141710'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612141710';
+import { icon } from './icons.js?v=202612141710';
+import { todayKey, weekdayOf } from './logic.js?v=202612141710';
 
 const ROUTES = {
   dashboard: { label: 'Dashboard',   icon: 'dashboard', roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },
@@ -26,11 +26,22 @@ let store, current = null, channel = null, routeSeq = 0;
 
 function show(el) { loginEl.hidden = el !== loginEl; appEl.hidden = el !== appEl; }
 
+// Sign-in layout: a dark brand panel (monogram, name, place) beside the form; on a phone the panel becomes a header band.
+function loginShell(form) {
+  const name = CONFIG.SALON_NAME, mono = name.split(/\s+/).filter(w => w.length > 1).map(w => w[0]).join('').slice(0, 2).toUpperCase() || name[0];
+  const words = name.split(/\s+/), last = words.pop();
+  return h('div', { class: 'login-split' },
+    h('aside', { class: 'login-art' }, h('div', { class: 'login-mono' }, mono),
+      h('div', { class: 'login-brand' }, h('h1', {}, words.join(' '), ' ', h('span', {}, last)), h('div', { class: 'login-rule' })),
+      h('div', { class: 'login-place' }, 'Khalifa City · Abu Dhabi')),
+    h('div', { class: 'login-side' }, form));
+}
+
 function notConfigured() {
   show(loginEl);
-  loginEl.replaceChildren(h('div', { class: 'login-card' },
-    h('h1', {}, 'Almost there'),
-    h('p', {}, 'Open ', h('code', {}, 'site/js/config.js'), ' and paste your Supabase project URL and anon key, then reload.')));
+  loginEl.replaceChildren(loginShell(h('div', { class: 'login-card' },
+    h('h2', {}, 'Almost there'),
+    h('p', {}, 'Open ', h('code', {}, 'site/js/config.js'), ' and paste your Supabase project URL and anon key, then reload.'))));
 }
 
 function showLogin(message) {
@@ -40,7 +51,7 @@ function showLogin(message) {
   const pass = h('input', { type: 'password', required: true, autocomplete: 'current-password' });
   const err = h('p', { class: 'hint error' }, message || '');
   const btn = h('button', { class: 'btn primary block', type: 'submit' }, 'Sign in');
-  loginEl.replaceChildren(h('form', {
+  loginEl.replaceChildren(loginShell(h('form', {
     class: 'login-card',
     onsubmit: async e => {
       e.preventDefault();
@@ -49,10 +60,10 @@ function showLogin(message) {
       catch (ex) { err.textContent = ex.message === 'Invalid login credentials' ? 'Wrong email or password.' : errMsg(ex); btn.disabled = false; }
     },
   },
-  h('h1', {}, CONFIG.SALON_NAME), h('p', { class: 'muted' }, 'Staff sign in'),
+  h('h2', {}, 'Welcome back'), h('p', { class: 'muted login-sub' }, 'Sign in with your staff account'),
   h('label', { class: 'field' }, h('span', {}, 'Email'), email),
   h('label', { class: 'field' }, h('span', {}, 'Password'), pass),
-  err, btn));
+  err, btn, h('p', { class: 'login-foot' }, 'Forgot your password? Ask the manager to reset it.'))));
   email.focus();
 }
 
@@ -73,11 +84,11 @@ async function mfaGate() {
   void qr;
   await new Promise(resolve => {
     const btn = h('button', { class: 'btn primary block', type: 'submit' }, 'Continue');
-    loginEl.replaceChildren(h('form', { class: 'login-card', onsubmit: async ev => {
+    loginEl.replaceChildren(loginShell(h('form', { class: 'login-card', onsubmit: async ev => {
       ev.preventDefault(); btn.disabled = true; err.textContent = '';
       try { await store.mfaVerify(factorId, code.value); resolve(); } catch (ex) { err.textContent = 'That code was not accepted. Try the newest code.'; btn.disabled = false; }
-    } }, h('h1', {}, CONFIG.SALON_NAME), info, h('label', { class: 'field' }, h('span', {}, 'Code'), code), err, btn,
-    h('button', { class: 'btn block', type: 'button', onclick: async () => { await store.signOut(); showLogin(); } }, 'Sign out')));
+    } }, h('h2', {}, 'Two-step sign-in'), info, h('label', { class: 'field' }, h('span', {}, 'Code'), code), err, btn,
+    h('button', { class: 'btn block', type: 'button', onclick: async () => { await store.signOut(); showLogin(); } }, 'Sign out'))));
     code.focus();
   });
 }
