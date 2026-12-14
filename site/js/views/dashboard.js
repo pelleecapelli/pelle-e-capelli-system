@@ -1,7 +1,7 @@
-import { state, fetchBookings, techName, fetchApprovals, dashboardData, commissionDays, fetchSalonTarget, fetchTipsOwed, fetchPayouts } from '../store.js?v=202612140855';
-import { h, toast, errMsg, statusBadge, money, setKids } from '../ui.js?v=202612140855';
-import { todayKey, addDays, dayRange, timeKey } from '../logic.js?v=202612140855';
-import { barChart, hBars, meter } from '../charts.js?v=202612140855';
+import { state, fetchBookings, techName, fetchApprovals, dashboardData, dashboardExtra, commissionDays, fetchSalonTarget, fetchTipsOwed, fetchPayouts } from '../store.js?v=202612140905';
+import { h, toast, errMsg, statusBadge, money, setKids } from '../ui.js?v=202612140905';
+import { todayKey, addDays, dayRange, timeKey } from '../logic.js?v=202612140905';
+import { barChart, hBars, meter, lineChart, donut, stackBar, heatmap, stackCols, ring, PAL } from '../charts.js?v=202612140905';
 
 const dayLabel = k => String(+k.slice(8, 10));
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
@@ -9,7 +9,7 @@ const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 // Landing page for every role: today at a glance, then charts shaped by who is looking.
 export async function mount(root) {
   const role = state.profile.role;
-  const S = { span: 14 };
+  const S = { span: 30, cmp: true };
   const body = h('div', { class: 'stack' });
   const range = h('div', { class: 'range', role: 'group', 'aria-label': 'Chart period' });
 
@@ -46,7 +46,66 @@ export async function mount(root) {
     } catch { return null; }
   }
 
+
+  const pct = (a, b) => (b > 0 ? ((a - b) / b) * 100 : null);
+  const kfmt = v => (v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : String(Math.round(v)));
+  function kpi(label, value, cur, prev, { lowerIsBetter = false, spark = null } = {}) {
+    const d = S.cmp ? pct(cur, prev) : null;
+    const good = d == null ? 'flat' : (d === 0 ? 'flat' : ((d > 0) !== lowerIsBetter ? 'up' : 'down'));
+    const sp = spark && spark.length > 1 ? (() => { const mx = Math.max(...spark, 1); const pts = spark.map((v, i) => `${(i / (spark.length - 1)) * 150},${28 - (v / mx) * 24}`).join(' '); const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 150 30'); svg.setAttribute('class', 'spark'); svg.setAttribute('preserveAspectRatio', 'none'); const pl = document.createElementNS('http://www.w3.org/2000/svg', 'polyline'); pl.setAttribute('points', pts); svg.append(pl); return svg; })() : null;
+    return h('div', { class: 'kpi' }, h('span', {}, label), h('strong', {}, value),
+      d == null ? (S.cmp ? h('span', { class: 'delta flat' }, 'no earlier figure') : null) : h('span', { class: `delta ${good}` }, `${d > 0 ? '▲' : d < 0 ? '▼' : '•'} ${Math.abs(d).toFixed(1)}% vs previous`), sp);
+  }
+
+  async function frontBlocks() {
+    const today = todayKey(), from = addDays(today, -(S.span - 1)), pTo = addDays(from, -1), pFrom = addDays(pTo, -(S.span - 1));
+    const soft = p => p.catch(() => null);
+    const [cur, prev, xc, xp] = await Promise.all([dashboardData(from, today), S.cmp ? soft(dashboardData(pFrom, pTo)) : null, soft(dashboardExtra(from, today)), S.cmp ? soft(dashboardExtra(pFrom, pTo)) : null]);
+    let target = null; try { target = await fetchSalonTarget(); } catch { /* ignore */ }
+    const days = cur.days || [], pdays = prev?.days || [];
+    const rev = sum(days, d => d.revenue), prevRev = sum(pdays, d => d.revenue);
+    const done = xc?.completed ?? null, avg = done ? rev / done : 0, pAvg = xp?.completed ? prevRev / xp.completed : 0;
+    const out = [];
+    out.push(h('div', { class: 'kpi5' },
+      kpi('Revenue (before VAT)', money(rev, 0), rev, prevRev, { spark: days.map(d => Number(d.revenue)) }),
+      xc ? kpi('Job cards completed', String(done), done, xp?.completed ?? 0, { spark: days.map(d => d.bookings) }) : h('div', { class: 'kpi' }, h('span', {}, 'Job cards completed'), h('strong', {}, '—')),
+      xc ? kpi('Average per job card', money(avg, 0), avg, pAvg) : h('div', { class: 'kpi' }, h('span', {}, 'Average per job card'), h('strong', {}, '—')),
+      xc ? kpi('New customers', String(xc.new_customers), xc.new_customers, xp?.new_customers ?? 0) : h('div', { class: 'kpi' }, h('span', {}, 'New customers'), h('strong', {}, '—')),
+      xc ? kpi('Cancelled + no-shows', String(xc.lost), xc.lost, xp?.lost ?? 0, { lowerIsBetter: true }) : h('div', { class: 'kpi' }, h('span', {}, 'Cancelled + no-shows'), h('strong', {}, '—'))));
+
+    const series = [{ name: 'This period', color: PAL[0], points: days.map(d => ({ label: dayLabel(d.day), value: Number(d.revenue), tip: `${d.day}: ${money(d.revenue)}` })) }];
+    if (S.cmp && pdays.length) series.push({ name: 'Previous period', color: '#9aa2c4', dash: true, points: pdays.map(d => ({ label: dayLabel(d.day), value: Number(d.revenue), tip: `${d.day}: ${money(d.revenue)}` })) });
+    const todayIdx = days.findIndex(d => d.day === today);
+    const todayRev = sum(days.filter(d => d.day === today), d => d.revenue), dt = Number(target?.daily_target || 0);
+    const metDays = dt > 0 ? days.filter(d => Number(d.revenue) >= dt).length : 0;
+    out.push(h('div', { class: 'dash-row r21' },
+      h('section', { class: 'card chart-card' }, h('h3', {}, 'Revenue trend'), h('div', { class: 'sub' }, `Daily, before VAT${S.cmp ? ' · against the previous period' : ''} · today marked`),
+        lineChart(series, { title: 'Revenue trend', fmt: kfmt, mark: todayIdx >= 0 ? todayIdx : null }),
+        h('div', { class: 'chart-key' }, series.map(x => h('span', {}, h('i', { style: `background:${x.color}` }), x.name)))),
+      h('section', { class: 'card chart-card' }, h('h3', {}, 'Daily target'),
+        dt > 0 ? [h('div', { class: 'sub' }, `Today ${money(todayRev, 0)} of ${money(dt, 0)}`), ring(todayRev, dt, { sub: 'of today’s target' }), h('p', { class: 'hint', style: 'text-align:center' }, `Target met on ${metDays} of the last ${days.length} days`)] : h('p', { class: 'hint' }, 'No salon target is set (Setup → Targets).'))));
+
+    const maxT = Math.max(...(cur.by_tech || []).map(t => Number(t.revenue)), 0);
+    const row3 = [
+      h('section', { class: 'card chart-card' }, h('h3', {}, 'Revenue by technician'), h('div', { class: 'sub' }, `${from} to ${today}`), hBars((cur.by_tech || []).map(t => ({ label: t.name, value: Number(t.revenue) })), { fmt: v => money(v, 0), title: 'Revenue by technician' })),
+      xc ? h('section', { class: 'card chart-card' }, h('h3', {}, 'Revenue by category'), h('div', { class: 'sub' }, 'Share of the period'), donut((xc.categories || []).map(c => ({ label: c.name, value: Number(c.revenue) })), { fmt: v => money(v, 0), title: 'Revenue by category' })) : null,
+      h('section', { class: 'card chart-card' }, h('h3', {}, 'How customers paid'), h('div', { class: 'sub' }, 'Includes VAT'), stackBar((cur.payments || []).map(p => ({ label: p.method, value: Number(p.amount) })), { fmt: v => money(v, 0), title: 'Payment methods' }),
+        xc ? [h('h3', { style: 'margin-top:1rem' }, 'Bookings by status'), h('div', { class: 'sub' }, 'All bookings in the period'), stackBar((xc.status || []).map(x => ({ label: x.status, value: x.n, color: { Completed: '#1f8f5c', Cancelled: '#b0b4c4', 'No Show': '#7a7f93' }[x.status] || PAL[2] })), { title: 'Bookings by status' })] : null)];
+    void maxT;
+    out.push(h('div', { class: 'dash-row r3' }, row3));
+    const topSvc = h('section', { class: 'card chart-card' }, h('h3', {}, 'Top services'), h('div', { class: 'sub' }, 'By revenue'), hBars((cur.by_service || []).map(t => ({ label: t.name, value: Number(t.revenue) })), { fmt: v => money(v, 0), title: 'Top services' }));
+    if (xc) {
+      const wk = (xc.weeks || []).map(w => ({ label: String(w.week).slice(5), a: w.returning, b: w.new }));
+      out.push(h('div', { class: 'dash-row r1' }, h('section', { class: 'card chart-card' }, h('h3', {}, 'Busiest times'), h('div', { class: 'sub' }, 'Bookings by weekday and hour — darker is busier'), heatmap(xc.heat || [], { title: 'Busiest times' }))));
+      out.push(h('div', { class: 'dash-row r2' }, topSvc,
+        h('section', { class: 'card chart-card' }, h('h3', {}, 'New and returning customers'), h('div', { class: 'sub' }, 'Customers booked, per week (week start)'), wk.length ? stackCols(wk, { names: ['Returning', 'New'], title: 'New and returning customers' }) : h('p', { class: 'hint' }, 'No bookings in this period.'),
+          h('div', { class: 'chart-key' }, h('span', {}, h('i', { style: `background:${PAL[0]}` }), 'Returning'), h('span', {}, h('i', { style: `background:${PAL[1]}` }), 'New')))));
+    } else out.push(h('p', { class: 'hint' }, 'Some charts need Patch 13 in Supabase (SQL Editor) — they appear once it has been run.'), topSvc);
+    return out;
+  }
+
   async function money_blocks() {
+    if (role !== 'technician') return frontBlocks();
     const today = todayKey(), from = addDays(today, -(S.span - 1)), mStart = today.slice(0, 8) + '01';
     const wide = from < mStart ? from : mStart;
     const [data, com] = await Promise.all([dashboardData(wide, today), commissionDays(mStart, today)]);
@@ -102,7 +161,7 @@ export async function mount(root) {
       const [o, ap, so] = await Promise.all([ops(), approvals(), signoffs()]);
       let blocks = []; let moneyError = null;
       try { blocks = await money_blocks(); } catch (e) { moneyError = e; }
-      range.replaceChildren(...[7, 14, 30].map(n => h('button', { class: `seg${S.span === n ? ' active' : ''}`, type: 'button', onclick: () => { S.span = n; load(); } }, `${n} days`)));
+      range.replaceChildren(...[7, 14, 30].map(n => h('button', { class: `seg${S.span === n ? ' active' : ''}`, type: 'button', onclick: () => { S.span = n; load(); } }, `${n} days`)), ...(role === 'technician' ? [] : [h('button', { class: `seg${S.cmp ? ' active' : ''}`, type: 'button', title: 'Compare with the previous period', onclick: () => { S.cmp = !S.cmp; load(); } }, 'Compare')]));
       const opsBlock = role === 'owner' ? null : [
         h('div', { class: 'stat-grid' }, o.stats.map(([k, v]) => h('div', { class: 'stat' }, h('strong', {}, String(v)), h('span', {}, k)))),
         h('h3', {}, 'Coming up today'),

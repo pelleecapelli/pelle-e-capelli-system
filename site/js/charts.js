@@ -55,3 +55,102 @@ export function meter(value, goal) {
   const fill = document.createElement('span'); fill.style.width = `${pct * 100}%`; el.append(fill);
   return el;
 }
+
+// ---------- additional charts for the dashboard (palette validated: navy, teal, amber, violet) ----------
+export const PAL = ['#3b4a8c', '#12a0ae', '#d9951a', '#8a63d2'];
+const tip = (el, t) => { el.append(s('title', {}, t)); return el; };
+
+// Line chart, one or two series on ONE axis. series: [{name, color, dash, points:[{label,value,tip}]}]
+export function lineChart(series, { height = 220, fmt = compact, title = '', mark = null } = {}) {
+  const W = 640, H = height, L = 40, R = 14, T = 12, B = 26, iw = W - L - R, ih = H - T - B;
+  const n = Math.max(...series.map(x => x.points.length), 1);
+  const top = nice(Math.max(...series.flatMap(x => x.points.map(p => p.value)), 0));
+  const X = i => L + (n > 1 ? (i / (n - 1)) * iw : iw / 2), Y = v => T + ih - (v / top) * ih;
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': title || 'Line chart' });
+  for (let i = 0; i <= 3; i++) { const v = (top * i) / 3, y = Y(v); svg.append(s('line', { x1: L, x2: W - R, y1: y, y2: y, class: i ? 'grid' : 'axis' }), s('text', { x: L - 6, y: y + 4, class: 'tick', 'text-anchor': 'end' }, fmt(v))); }
+  const base = series[0].points, every = Math.ceil(n / 7);
+  base.forEach((p, i) => { if (i % every === 0 || i === n - 1) svg.append(s('text', { x: X(i), y: H - 8, class: 'tick', 'text-anchor': i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle' }, p.label)); });
+  [...series].reverse().forEach(x => {
+    svg.append(s('polyline', { points: x.points.map((p, i) => `${X(i)},${Y(p.value)}`).join(' '), fill: 'none', stroke: x.color, 'stroke-width': x.dash ? 2 : 3, 'stroke-dasharray': x.dash ? '5 4' : null, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+  });
+  // hover columns: one tooltip per day listing every series
+  base.forEach((p, i) => {
+    const w = iw / Math.max(n - 1, 1);
+    svg.append(tip(s('rect', { x: X(i) - w / 2, y: T, width: w, height: ih, class: 'hit' }), series.map(x => x.points[i] ? (x.points[i].tip || `${x.points[i].label}: ${fmt(x.points[i].value)}`) + ` (${x.name})` : '').filter(Boolean).join('\n')));
+  });
+  if (mark != null && series[0].points[mark]) { const p = series[0].points[mark]; svg.append(s('circle', { cx: X(mark), cy: Y(p.value), r: 5, fill: '#e94560', stroke: '#fff', 'stroke-width': 2 })); }
+  return svg;
+}
+
+// Donut with direct labels beside it. items: [{label,value}] (max 4 slices; the rest fold into Other)
+export function donut(items, { fmt = v => String(Math.round(v)), title = '' } = {}) {
+  let list = items.filter(i => i.value > 0).sort((a, b) => b.value - a.value);
+  if (list.length > 4) list = [...list.slice(0, 3), { label: 'Other', value: list.slice(3).reduce((n, i) => n + i.value, 0) }];
+  const total = list.reduce((n, i) => n + i.value, 0) || 1, W = 420, H = 190, cx = 90, cy = 95, r = 58, C = 2 * Math.PI * r;
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': title || 'Donut chart' });
+  let off = 0;
+  list.forEach((it, i) => {
+    const len = (it.value / total) * C;
+    svg.append(tip(s('circle', { cx, cy, r, fill: 'none', stroke: PAL[i], 'stroke-width': 26, 'stroke-dasharray': `${Math.max(len - 2, 0)} ${C}`, 'stroke-dashoffset': -off, transform: `rotate(-90 ${cx} ${cy})` }), `${it.label}: ${fmt(it.value)} (${Math.round((it.value / total) * 100)}%)`));
+    off += len;
+    svg.append(s('rect', { x: 190, y: 38 + i * 30, width: 10, height: 10, rx: 2, fill: PAL[i] }), s('text', { x: 207, y: 48 + i * 30, class: 'lbl' }, `${it.label.length > 14 ? it.label.slice(0, 13) + '…' : it.label} ${Math.round((it.value / total) * 100)}%`));
+  });
+  if (!list.length) svg.append(s('text', { x: 190, y: 98, class: 'tick' }, 'No data yet'));
+  return svg;
+}
+
+// One horizontal stacked bar with a legend (HTML) underneath. items: [{label,value,color?}]
+export function stackBar(items, { fmt = v => String(Math.round(v)), title = '' } = {}) {
+  const list = items.filter(i => i.value > 0), total = list.reduce((n, i) => n + i.value, 0) || 1;
+  const wrap = document.createElement('div'); wrap.className = 'stackbar';
+  const bar = document.createElement('div'); bar.className = 'sb-bar'; bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', title || 'Share');
+  const leg = document.createElement('div'); leg.className = 'sb-leg';
+  list.forEach((it, i) => {
+    const col = it.color || PAL[i % 4], seg = document.createElement('span');
+    seg.style.cssText = `flex:${it.value};background:${col}`; seg.title = `${it.label}: ${fmt(it.value)} (${Math.round((it.value / total) * 100)}%)`; bar.append(seg);
+    const li = document.createElement('span'); const dot = document.createElement('i'); dot.style.background = col; li.append(dot, document.createTextNode(`${it.label} ${Math.round((it.value / total) * 100)}%`)); leg.append(li);
+  });
+  if (!list.length) leg.textContent = 'No data yet';
+  wrap.append(bar, leg); return wrap;
+}
+
+// Weekday x hour heat map. cells: [{dow 0=Sun..6, hour, n}]
+export function heatmap(cells, { title = '' } = {}) {
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], order = [1, 2, 3, 4, 5, 6, 0];
+  const hrs = cells.length ? cells.map(c => c.hour) : [10, 20]; const h0 = Math.min(...hrs, 10), h1 = Math.max(...hrs, 20), cols = h1 - h0 + 1;
+  const max = Math.max(...cells.map(c => c.n), 1), L = 36, cw = (640 - L) / cols, rh = 24, W = 640, H = 7 * rh + 28;
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': title || 'Busiest times' });
+  order.forEach((d, r) => {
+    svg.append(s('text', { x: 0, y: r * rh + 16, class: 'tick' }, days[r]));
+    for (let h = h0; h <= h1; h++) {
+      const n = cells.find(c => c.dow === d && c.hour === h)?.n || 0;
+      svg.append(tip(s('rect', { x: L + (h - h0) * cw + 1, y: r * rh + 2, width: cw - 2, height: rh - 4, rx: 4, fill: PAL[0], 'fill-opacity': n ? (0.12 + 0.88 * n / max).toFixed(2) : 0.05 }), `${days[r]} ${String(h).padStart(2, '0')}:00 — ${n} booking(s)`));
+    }
+  });
+  for (let h = h0; h <= h1; h += Math.ceil(cols / 8)) svg.append(s('text', { x: L + (h - h0) * cw + cw / 2, y: H - 6, class: 'tick', 'text-anchor': 'middle' }, `${h}:00`));
+  return svg;
+}
+
+// Stacked columns (two parts). items: [{label, a, b, tip}] a = bottom part
+export function stackCols(items, { names = ['', ''], title = '' } = {}) {
+  const W = 420, H = 200, L = 30, B = 26, T = 10, ih = H - T - B, bw = (W - L - 6) / Math.max(items.length, 1), bar = Math.min(bw * 0.6, 40);
+  const top = nice(Math.max(...items.map(i => i.a + i.b), 0));
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': title || 'Stacked columns' });
+  for (let i = 0; i <= 2; i++) { const v = (top * i) / 2, y = T + ih - (v / top) * ih; svg.append(s('line', { x1: L, x2: W - 6, y1: y, y2: y, class: i ? 'grid' : 'axis' }), s('text', { x: L - 6, y: y + 4, class: 'tick', 'text-anchor': 'end' }, String(Math.round(v)))); }
+  items.forEach((it, i) => {
+    const x = L + i * bw + (bw - bar) / 2, ha = (it.a / top) * ih, hb = (it.b / top) * ih;
+    svg.append(tip(s('g', { class: 'mark' }, s('rect', { x, y: T + ih - ha, width: bar, height: ha, fill: PAL[0] }), s('rect', { x, y: T + ih - ha - hb - 2, width: bar, height: Math.max(hb, 0), rx: 3, fill: PAL[1] })), `${it.label}\n${names[0]}: ${it.a}\n${names[1]}: ${it.b}`), s('text', { x: x + bar / 2, y: H - 8, class: 'tick', 'text-anchor': 'middle' }, it.label));
+  });
+  return svg;
+}
+
+// Progress ring with the percentage in the middle
+export function ring(value, goal, { sub = '' } = {}) {
+  const pct = goal > 0 ? Math.min(value / goal, 1) : 0, r = 62, C = 2 * Math.PI * r;
+  const svg = s('svg', { viewBox: '0 0 200 170', class: 'chart ring', role: 'img', 'aria-label': `${Math.round(pct * 100)}% of target` });
+  svg.append(s('circle', { cx: 100, cy: 85, r, fill: 'none', stroke: '#eef0f8', 'stroke-width': 18 }),
+    s('circle', { cx: 100, cy: 85, r, fill: 'none', stroke: value >= goal && goal > 0 ? '#1f8f5c' : PAL[0], 'stroke-width': 18, 'stroke-linecap': 'round', 'stroke-dasharray': `${pct * C} ${C}`, transform: 'rotate(-90 100 85)' }),
+    s('text', { x: 100, y: 92, 'text-anchor': 'middle', class: 'ringnum' }, `${Math.round((goal > 0 ? value / goal : 0) * 100)}%`),
+    s('text', { x: 100, y: 112, 'text-anchor': 'middle', class: 'tick' }, sub));
+  return svg;
+}
