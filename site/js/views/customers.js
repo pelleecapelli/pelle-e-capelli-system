@@ -1,7 +1,7 @@
-import { state, listCustomers, updateCustomer, fetchCustomerBookings, techName, mergeCustomers } from '../store.js?v=202612141508';
-import { downloadXlsx } from '../xlsx.js?v=202612141508';
-import { h, toast, errMsg, money, debounce, openModal, statusBadge, setKids, flagBanner, confirmDialog, pager, pageSlice } from '../ui.js?v=202612141508';
-import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612141508';
+import { state, listCustomers, updateCustomer, fetchCustomerBookings, techName, mergeCustomers } from '../store.js?v=202612141521';
+import { downloadXlsx } from '../xlsx.js?v=202612141521';
+import { h, toast, errMsg, money, debounce, openModal, statusBadge, setKids, flagBanner, confirmDialog, pager, pageSlice } from '../ui.js?v=202612141521';
+import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612141521';
 
 export async function mount(root) {
   const S = { all: [], term: '', sort: 'recent', filter: 'All', page: 1, size: 25, key: '' };
@@ -149,7 +149,7 @@ export async function mount(root) {
     h('option', { value: 'spend' }, 'Highest spend'), h('option', { value: 'name' }, 'Name A–Z'));
 
   root.replaceChildren(
-    h('div', { class: 'row between wrap' },
+    h('div', { class: 'row between wrap page-head' },
       h('h2', { class: 'view-title' }, 'Customers'),
       h('button', { class: 'btn', onclick: async () => { try { const list = filtered(); await downloadXlsx({ fileName: `Customers ${dateKey(new Date())}`, title: 'Customers', subtitle: `${list.length} customer${list.length === 1 ? '' : 's'} · ${dateKey(new Date())}`, summary: false, tables: [{ sheet: 'Customers', title: 'Customers',
         cols: [['Name', '', 24], ['Phone'], ['Email', '', 26], ['Notes', '', 30], ['Visits', 'n'], ['Services requested', 'n'], ['Services rendered', 'n'], ['Total spent (AED)', 'm'], ['First visit', 'd'], ['Last visit', 'd'], ['Blacklisted'], ['Blacklist reason', '', 30]],

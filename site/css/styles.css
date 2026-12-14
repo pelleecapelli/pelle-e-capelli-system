@@ -609,3 +609,6 @@ h2.view-title, .kpi strong, .tips-big, .login-card h1, .brand { font-family: Geo
 /* button spacing: buttons placed side by side in table cells and card rows get a consistent gap (also when they wrap) */
 td.acts { white-space: normal; } td.acts .btn, td.acts button { margin: .15rem .2rem; } td.acts { text-align: right; }
 @media (max-width: 720px) { .range, .segmented, .pill-group .pill-row { row-gap: 4px; } }
+
+.page-head { margin-bottom: .9rem; gap: .5rem; }
+.card > .row.spread, .row.gap.spread { margin-bottom: .75rem; }
