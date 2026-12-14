@@ -605,3 +605,7 @@ h2.view-title, .kpi strong, .tips-big, .login-card h1, .brand { font-family: Geo
 .hint.error { color: #b42318; }
 .warn-pill { background: #fdf1d8; color: #8a5a00; border-radius: 99px; padding: 2px 10px; font-size: .8rem; font-weight: 600; white-space: nowrap; }
 .banner-red { background: #fdecea; border-color: #f3c2bc; color: #b42318; }
+
+/* button spacing: buttons placed side by side in table cells and card rows get a consistent gap (also when they wrap) */
+td.acts { white-space: normal; } td.acts .btn, td.acts button { margin: .15rem .2rem; } td.acts { text-align: right; }
+@media (max-width: 720px) { .range, .segmented, .pill-group .pill-row { row-gap: 4px; } }
