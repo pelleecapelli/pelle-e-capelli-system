@@ -1,23 +1,23 @@
-import { CONFIG } from './config.js?v=202612141620';
-const BUILD = '202612141620'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612141620';
-import { icon } from './icons.js?v=202612141620';
-import { todayKey, weekdayOf } from './logic.js?v=202612141620';
+import { CONFIG } from './config.js?v=202612141625';
+const BUILD = '202612141625'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612141625';
+import { icon } from './icons.js?v=202612141625';
+import { todayKey, weekdayOf } from './logic.js?v=202612141625';
 
 const ROUTES = {
   dashboard: { label: 'Dashboard',   icon: 'dashboard', roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },
-  booking:   { icon: 'booking', label: 'New booking', roles: ['reception', 'manager'],               load: () => import('./views/booking.js?v=' + BUILD) },
-  calendar:  { icon: 'calendar', label: 'Calendar',    roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/calendar.js?v=' + BUILD) },
-  roster:    { icon: 'roster', label: 'Roster',      roles: ['reception', 'manager'],               load: () => import('./views/roster.js?v=' + BUILD) },
-  jobcards:  { icon: 'jobcards', label: 'Job cards',   roles: ['reception', 'manager'],               load: () => import('./views/jobcards.js?v=' + BUILD) },
-  myday:     { icon: 'myday', label: 'My day',      roles: ['technician'],                          load: () => import('./views/myday.js?v=' + BUILD) },
-  customers: { icon: 'customers', label: 'Customers',   roles: ['reception', 'manager', 'owner'],      load: () => import('./views/customers.js?v=' + BUILD) },
-  team:      { label: 'Team & tips', icon: 'team',    roles: ['reception', 'manager', 'owner'],      load: () => import('./views/team.js?v=' + BUILD) },
-  reports:   { label: 'Reports',     icon: 'reports', roles: ['reception', 'manager', 'owner'],      load: () => import('./views/reports.js?v=' + BUILD) },
-  closing:   { label: 'Close the day', icon: 'closing', roles: ['reception', 'manager', 'owner'],    load: () => import('./views/closing.js?v=' + BUILD) },
-  setup:     { label: 'Setup',       icon: 'setup',   roles: ['manager'],                            load: () => import('./views/setup.js?v=' + BUILD) },
-  audit:     { label: 'Audit log',   icon: 'audit',   roles: ['manager', 'owner'],                   load: () => import('./views/audit.js?v=' + BUILD) },
-  staff:     { label: 'Staff',       icon: 'staff',   roles: ['manager'],                            load: () => import('./views/staff.js?v=' + BUILD) },
+  booking:   { group: 'Front desk', icon: 'booking', label: 'New booking', roles: ['reception', 'manager'],               load: () => import('./views/booking.js?v=' + BUILD) },
+  calendar:  { group: 'Front desk', icon: 'calendar', label: 'Calendar',    roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/calendar.js?v=' + BUILD) },
+  jobcards:  { group: 'Front desk', icon: 'jobcards', label: 'Job cards',   roles: ['reception', 'manager'],               load: () => import('./views/jobcards.js?v=' + BUILD) },
+  myday:     { group: 'Front desk', icon: 'myday', label: 'My day',      roles: ['technician'],                          load: () => import('./views/myday.js?v=' + BUILD) },
+  customers: { group: 'Front desk', icon: 'customers', label: 'Customers',   roles: ['reception', 'manager', 'owner'],      load: () => import('./views/customers.js?v=' + BUILD) },
+  roster:    { group: 'Team', icon: 'roster', label: 'Roster',      roles: ['reception', 'manager'],               load: () => import('./views/roster.js?v=' + BUILD) },
+  team:      { group: 'Team', label: 'Team & tips', icon: 'team',    roles: ['reception', 'manager', 'owner'],      load: () => import('./views/team.js?v=' + BUILD) },
+  closing:   { group: 'Money', label: 'Close the day', icon: 'closing', roles: ['reception', 'manager', 'owner'],    load: () => import('./views/closing.js?v=' + BUILD) },
+  reports:   { group: 'Money', label: 'Reports',     icon: 'reports', roles: ['reception', 'manager', 'owner'],      load: () => import('./views/reports.js?v=' + BUILD) },
+  setup:     { group: 'Admin', label: 'Setup',       icon: 'setup',   roles: ['manager'],                            load: () => import('./views/setup.js?v=' + BUILD) },
+  staff:     { group: 'Admin', label: 'Staff',       icon: 'staff',   roles: ['manager'],                            load: () => import('./views/staff.js?v=' + BUILD) },
+  audit:     { group: 'Admin', label: 'Audit log',   icon: 'audit',   roles: ['manager', 'owner'],                   load: () => import('./views/audit.js?v=' + BUILD) },
 };
 
 const loginEl = document.getElementById('login');
@@ -130,10 +130,19 @@ function buildShell() {
   const { profile } = store.state;
   const shell = h('div', { class: 'shell' + (lsGet(SIDE_KEY) === '1' ? ' collapsed' : '') });
   const closeDrawer = () => shell.classList.remove('open');
-  const nav = h('nav', { class: 'nav', 'aria-label': 'Main' }, allowed().map(([key, r]) => h('a', {
-    href: `#/${key}`, 'data-route': key, title: r.label,
-    onclick: e => { closeDrawer(); if (location.hash === `#/${key}`) { e.preventDefault(); route(); } },
-  }, icon(r.icon || 'dashboard'), h('span', { class: 'lbl' }, r.label))));
+  const nav = h('nav', { class: 'nav', 'aria-label': 'Main' }, (() => {
+    // menu grouped by when it is used; headings are skipped for technicians (only three items)
+    const items = []; let last = null;
+    for (const [key, r] of allowed()) {
+      if (r.group && r.group !== last && profile.role !== 'technician') items.push(h('div', { class: 'nav-group' }, h('span', { class: 'lbl' }, r.group)));
+      if (r.group) last = r.group;
+      items.push(h('a', {
+        href: `#/${key}`, 'data-route': key, title: r.label,
+        onclick: e => { closeDrawer(); if (location.hash === `#/${key}`) { e.preventDefault(); route(); } },
+      }, icon(r.icon || 'dashboard'), h('span', { class: 'lbl' }, r.label)));
+    }
+    return items;
+  })());
   const toggle = h('button', { class: 'side-toggle', type: 'button', title: 'Collapse or expand the menu', 'aria-label': 'Collapse or expand the menu',
     onclick: () => { const c = shell.classList.toggle('collapsed'); lsSet(SIDE_KEY, c ? '1' : '0'); } }, icon('chevrons'), h('span', { class: 'lbl' }, 'Collapse'));
   const side = h('aside', { class: 'side' }, nav, h('div', { class: 'side-foot' }, toggle));

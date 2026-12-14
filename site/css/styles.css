@@ -644,3 +644,8 @@ td.acts { white-space: normal; } td.acts .btn, td.acts button { margin: .15rem .
 .tp-list .hint { padding: .5rem .9rem; margin: 0; }
 
 .tech-sel::after { content: '▾'; float: right; margin-left: .6rem; color: #888; }
+
+/* grouped side menu */
+.nav-group { display: none; }
+.side .nav .nav-group { display: block; font-size: .68rem; letter-spacing: .09em; text-transform: uppercase; color: #8b90a8; padding: .85rem .8rem .25rem; flex: none; }
+.shell.collapsed .side .nav .nav-group { height: 1px; padding: 0; margin: .5rem .9rem; background: rgba(255, 255, 255, .12); font-size: 0; }
