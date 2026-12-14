@@ -1,7 +1,7 @@
-import { state, fetchBookings, setStatus, techName, addLine, proposePrice, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612141201';
-import { pickService } from '../picker.js?v=202612141201';
-import { h, toast, errMsg, openModal, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612141201';
-import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612141201';
+import { state, fetchBookings, setStatus, techName, addLine, proposePrice, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612141209';
+import { pickService } from '../picker.js?v=202612141209';
+import { h, toast, errMsg, openModal, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612141209';
+import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612141209';
 
 // Start: the technician sees the services (including any changed at arrival) and presses Start to acknowledge them
 function startDialog(b, mine) {
@@ -19,11 +19,11 @@ function startDialog(b, mine) {
 const arrivalText = ac => ac ? `Updated at arrival: ${[...(ac.added || []).map(n => `${n} added`), ...(ac.removed || []).map(n => `${n} removed`)].join(', ')} (by ${ac.role === 'manager' ? 'the manager' : 'reception'}, ${timeKey(new Date(ac.at))})` : '';
 
 // "Service done": an optional note to reception first (e.g. which extras were done, or the price when it is not fixed)
-function finishDialog(b, onDone) {
+function finishDialog(b, onDone, sumLines) {
   const note = h('textarea', { rows: 5, maxlength: 1000, placeholder: 'e.g. Also did nail art on both hands, customer agreed. Or: starting-price service, final price should be …', 'aria-label': 'Note to reception' });
   // "from" services: the technician proposes the final price, reception confirms it
   const me = state.profile.technician_id;
-  const fromLines = (b.booking_lines || []).filter(l => l.technician_id === me && l.status === 'active' && l.price_type === 'from' && !l.combo_id && l.price_confirmed === false);
+  const fromLines = (sumLines ? sumLines.filter(l => l.mine).map(l => ({ ...l, technician_id: me })) : (b.booking_lines || [])).filter(l => l.technician_id === me && l.status === 'active' && l.price_type === 'from' && !l.combo_id && l.price_confirmed === false);
   const fields = fromLines.map(l => ({ l, price: h('input', { type: 'number', inputmode: 'decimal', min: l.list_price, step: '0.01', value: l.proposed_price ?? l.list_price, 'aria-label': `Final price of ${l.name}` }),
     why: h('input', { type: 'text', maxlength: 80, placeholder: 'Reason (needed if higher than the starting price)', value: l.proposed_reason || '' }) }));
   const priceBox = fields.length ? h('div', { class: 'price-prop' }, h('strong', {}, 'Final price'),
@@ -99,7 +99,8 @@ export async function mount(root, { arg } = {}) {
           ready ? h('button', { class: 'btn primary', onclick: async () => {
             if (await startDialog(b, mine)) act(() => setStatus(b.id, 'In Progress'), 'Started');
           } }, 'Start') : null,
-          b.status === 'In Progress' ? h('button', { class: 'btn primary', onclick: () => finishDialog(b, load) }, 'Service done') : null));
+          null),
+        b.status === 'In Progress' ? h('p', { class: 'hint' }, 'When you finish, open the Job summary, go through it with the customer and press Service done there.') : null);
     }).filter(Boolean);
     box.replaceChildren(...(cards.length ? cards : [h('p', { class: 'hint' }, 'Nothing booked for you on this day.')]));
   }
@@ -173,7 +174,7 @@ async function summary(root, id) {
         ready ? h('button', { class: 'btn primary', onclick: async () => { if (await startDialog(b, lines.filter(l => l.mine))) act(() => setStatus(b.id, 'In Progress'), 'Started'); } }, 'Start') : null,
         ['In Progress', 'Service Done'].includes(b.status) ? h('button', { class: 'btn primary', onclick: () => pickService({ loc: b.location, title: 'Add an extra service you did', filter: sv => state.techServices.get(me)?.has(sv.id),
           onPick: async sv => { try { await addLine(b.id, sv.id, 1, me); toast(`${sv.name} added. Reception will confirm it`, 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); } } }) }, '+ Add an extra service you did') : null,
-        b.status === 'In Progress' ? h('button', { class: 'btn primary', onclick: () => finishDialog(b, load) }, 'Service done') : null),
+        b.status === 'In Progress' ? h('button', { class: 'btn primary', onclick: () => finishDialog(b, load, lines) }, 'Service done') : null),
       ['In Progress', 'Service Done'].includes(b.status) ? h('p', { class: 'hint' }, 'Reception confirms an extra before it counts. You can add extras until reception completes the card.') : null);
   }
   root.replaceChildren(h('div', { class: 'row gap' }, back), box);

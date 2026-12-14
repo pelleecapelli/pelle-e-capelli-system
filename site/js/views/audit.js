@@ -1,6 +1,6 @@
-import { state, auditList, lastBackup } from '../store.js?v=202612141201';
-import { h, errMsg, setKids } from '../ui.js?v=202612141201';
-import { fmtDateTime } from '../logic.js?v=202612141201';
+import { state, auditList, lastBackup } from '../store.js?v=202612141209';
+import { h, errMsg, setKids } from '../ui.js?v=202612141209';
+import { fmtDateTime } from '../logic.js?v=202612141209';
 
 const AREAS = [[null, 'All'], ['setup', 'Setup & prices'], ['staff', 'Staff'], ['customers', 'Customers'], ['close', 'Day close'], ['jobs', 'Jobs'], ['system', 'System']];
 const nice = k => ({ price_is: 'Salon price', price_hs: 'Home price', duration_mins: 'Minutes', daily_quota: 'Daily quota', daily_target: 'Daily target', reception_pct: 'Reception %', rate: 'Rate', active: 'Active', salon_name: 'Salon name', vat_rate: 'VAT', discount_cap: 'Discount cap', first_name: 'First name', last_name: 'Last name', phone: 'Phone', phone_norm: 'Phone (digits)' }[k] || k.replace(/_/g, ' '));
