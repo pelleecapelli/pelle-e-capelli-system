@@ -78,7 +78,7 @@ export function lineChart(series, { height = 220, fmt = compact, title = '', mar
     const w = iw / Math.max(n - 1, 1);
     svg.append(tip(s('rect', { x: X(i) - w / 2, y: T, width: w, height: ih, class: 'hit' }), series.map(x => x.points[i] ? (x.points[i].tip || `${x.points[i].label}: ${fmt(x.points[i].value)}`) + ` (${x.name})` : '').filter(Boolean).join('\n')));
   });
-  if (mark != null && series[0].points[mark]) { const p = series[0].points[mark]; svg.append(s('circle', { cx: X(mark), cy: Y(p.value), r: 5, fill: '#e94560', stroke: '#fff', 'stroke-width': 2 })); }
+  if (mark != null && series[0].points[mark]) { const p = series[0].points[mark]; svg.append(s('circle', { cx: X(mark), cy: Y(p.value), r: 5, fill: '#b45a58', stroke: '#fff', 'stroke-width': 2 })); }
   return svg;
 }
 
