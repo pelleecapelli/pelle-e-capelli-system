@@ -1,7 +1,7 @@
-import { state, fetchBookings, techName, fetchApprovals, dashboardData, dashboardExtra, commissionDays, fetchSalonTarget, fetchTipsOwed, fetchPayouts } from '../store.js?v=202612141010';
-import { h, toast, errMsg, statusBadge, money, setKids } from '../ui.js?v=202612141010';
-import { todayKey, addDays, dayRange, timeKey } from '../logic.js?v=202612141010';
-import { barChart, hBars, meter, lineChart, donut, stackBar, heatmap, stackCols, ring, PAL } from '../charts.js?v=202612141010';
+import { state, fetchBookings, techName, fetchApprovals, dashboardData, dashboardExtra, commissionDays, fetchSalonTarget, fetchTipsOwed, fetchPayouts } from '../store.js?v=202612141012';
+import { h, toast, errMsg, statusBadge, money, setKids } from '../ui.js?v=202612141012';
+import { todayKey, addDays, dayRange, timeKey } from '../logic.js?v=202612141012';
+import { barChart, hBars, meter, lineChart, donut, stackBar, heatmap, stackCols, ring, PAL } from '../charts.js?v=202612141012';
 
 const dayLabel = k => String(+k.slice(8, 10));
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
@@ -80,25 +80,27 @@ export async function mount(root) {
     const metDays = dt > 0 ? days.filter(d => Number(d.revenue) >= dt).length : 0;
     out.push(h('div', { class: 'dash-row r21' },
       h('section', { class: 'card chart-card' }, h('h3', {}, 'Revenue trend'), h('div', { class: 'sub' }, `Daily, before VAT${S.cmp ? ' · against the previous period' : ''} · today marked`),
-        lineChart(series, { title: 'Revenue trend', fmt: kfmt, mark: todayIdx >= 0 ? todayIdx : null }),
+        lineChart(series, { title: 'Revenue trend', fmt: kfmt, W: 720, mark: todayIdx >= 0 ? todayIdx : null }),
         h('div', { class: 'chart-key' }, series.map(x => h('span', {}, h('i', { style: `background:${x.color}` }), x.name)))),
       h('section', { class: 'card chart-card' }, h('h3', {}, 'Daily target'),
         dt > 0 ? [h('div', { class: 'sub' }, `Today ${money(todayRev, 0)} of ${money(dt, 0)}`), ring(todayRev, dt, { sub: 'of today’s target' }), h('p', { class: 'hint', style: 'text-align:center' }, `Target met on ${metDays} of the last ${days.length} days`)] : h('p', { class: 'hint' }, 'No salon target is set (Setup → Targets).'))));
 
     const maxT = Math.max(...(cur.by_tech || []).map(t => Number(t.revenue)), 0);
     const row3 = [
-      h('section', { class: 'card chart-card' }, h('h3', {}, 'Revenue by technician'), h('div', { class: 'sub' }, `${from} to ${today}`), hBars((cur.by_tech || []).map(t => ({ label: t.name, value: Number(t.revenue) })), { fmt: v => money(v, 0), title: 'Revenue by technician' })),
-      xc ? h('section', { class: 'card chart-card' }, h('h3', {}, 'Revenue by category'), h('div', { class: 'sub' }, 'Share of the period'), donut((xc.categories || []).map(c => ({ label: c.name, value: Number(c.revenue) })), { fmt: v => money(v, 0), title: 'Revenue by category' })) : null,
+      h('section', { class: 'card chart-card' }, h('h3', {}, 'Revenue by technician'), h('div', { class: 'sub' }, `${from} to ${today}`), hBars((cur.by_tech || []).map(t => ({ label: t.name, value: Number(t.revenue) })), { fmt: v => money(v, 0), title: 'Revenue by technician', W: 340 })),
+      xc ? h('section', { class: 'card chart-card' }, h('h3', {}, 'Revenue by category'), h('div', { class: 'sub' }, 'Share of the period'), donut((xc.categories || []).map(c => ({ label: c.name, value: Number(c.revenue) })), { fmt: v => money(v, 0), title: 'Revenue by category', W: 330 })) : null,
       h('section', { class: 'card chart-card' }, h('h3', {}, 'How customers paid'), h('div', { class: 'sub' }, 'Includes VAT'), stackBar((cur.payments || []).map(p => ({ label: p.method, value: Number(p.amount) })), { fmt: v => money(v, 0), title: 'Payment methods' }),
         xc ? [h('h3', { style: 'margin-top:1rem' }, 'Bookings by status'), h('div', { class: 'sub' }, 'All bookings in the period'), stackBar((xc.status || []).map(x => ({ label: x.status, value: x.n, color: { Completed: '#1f8f5c', Cancelled: '#b0b4c4', 'No Show': '#7a7f93' }[x.status] || PAL[2] })), { title: 'Bookings by status' })] : null)];
     void maxT;
     out.push(h('div', { class: 'dash-row r3' }, row3));
-    const topSvc = h('section', { class: 'card chart-card' }, h('h3', {}, 'Top services'), h('div', { class: 'sub' }, 'By revenue'), hBars((cur.by_service || []).map(t => ({ label: t.name, value: Number(t.revenue) })), { fmt: v => money(v, 0), title: 'Top services' }));
+    const topSvc = h('section', { class: 'card chart-card' }, h('h3', {}, 'Top services'), h('div', { class: 'sub' }, 'By revenue'), hBars((cur.by_service || []).map(t => ({ label: t.name, value: Number(t.revenue) })), { fmt: v => money(v, 0), title: 'Top services', W: 560 }));
     if (xc) {
+      const st = state.settings || {}, openH = parseInt(String(st.open_time || '10:00'), 10), closeH = Math.max(openH + 1, parseInt(String(st.close_time || '20:00'), 10));
+      const outside = (xc.heat || []).filter(c => c.hour < openH || c.hour > closeH).reduce((n, c) => n + c.n, 0);
       const wk = (xc.weeks || []).map(w => ({ label: String(w.week).slice(5), a: w.returning, b: w.new }));
-      out.push(h('div', { class: 'dash-row r1' }, h('section', { class: 'card chart-card' }, h('h3', {}, 'Busiest times'), h('div', { class: 'sub' }, 'Bookings by weekday and hour — darker is busier'), heatmap(xc.heat || [], { title: 'Busiest times' }))));
+      out.push(h('div', { class: 'dash-row r1' }, h('section', { class: 'card chart-card' }, h('h3', {}, 'Busiest times'), h('div', { class: 'sub' }, 'Bookings by weekday and hour — darker is busier'), heatmap(xc.heat || [], { title: 'Busiest times', W: 1060, from: openH, to: closeH }), outside ? h('p', { class: 'hint' }, `${outside} booking(s) outside opening hours are not shown.`) : null)));
       out.push(h('div', { class: 'dash-row r2' }, topSvc,
-        h('section', { class: 'card chart-card' }, h('h3', {}, 'New and returning customers'), h('div', { class: 'sub' }, 'Customers booked, per week (week start)'), wk.length ? stackCols(wk, { names: ['Returning', 'New'], title: 'New and returning customers' }) : h('p', { class: 'hint' }, 'No bookings in this period.'),
+        h('section', { class: 'card chart-card' }, h('h3', {}, 'New and returning customers'), h('div', { class: 'sub' }, 'Customers booked, per week (week start)'), wk.length ? stackCols(wk, { names: ['Returning', 'New'], title: 'New and returning customers', W: 560 }) : h('p', { class: 'hint' }, 'No bookings in this period.'),
           h('div', { class: 'chart-key' }, h('span', {}, h('i', { style: `background:${PAL[0]}` }), 'Returning'), h('span', {}, h('i', { style: `background:${PAL[1]}` }), 'New')))));
     } else out.push(h('p', { class: 'hint' }, 'Some charts need Patch 13 in Supabase (SQL Editor) — they appear once it has been run.'), topSvc);
     return out;
