@@ -36,7 +36,7 @@ Delete or deactivate the sample services and staff you do not use (switch them t
 Self sign-up must stay **off** (Authentication → Sign In / Providers → "Allow new users to sign up").
 
 ## 5. Logo
-Put your logo file (PNG or SVG, transparent background) in `site/assets/`, then set `LOGO_URL: 'assets/logo.png'` in `site/js/config.js`. Until then a "LOGO" placeholder shows in the header.
+Upload the logo in Setup → Salon (PNG with a transparent background works best, ideally a large file or the designer's original). Until then a "LOGO" placeholder shows in the header.
 
 ## 6. Dry run before opening day
 With three browsers or devices (manager, reception, a technician):
@@ -48,7 +48,16 @@ With three browsers or devices (manager, reception, a technician):
 6. Pay out the tip (reception) and sign it off (owner or manager).
 Delete the test bookings afterwards (or leave them out of the first real day by closing a test day).
 
-## 7. Every week
+## 7. Test copy (do this during the dry run, before real customers are entered)
+From opening day the live database holds real records, so new patches and screens should be tried on a separate test copy first.
+1. Create a **second free Supabase project** (for example "pelle-e-capelli-test"). Run the same SQL files in the same order, then add two or three test staff logins.
+2. Send Claude the test project's **URL and publishable key only**. Never send the secret / service_role key or the database password.
+3. Claude sets up a second copy of the website at `/staging/` on the same GitHub address, pointing to the test project and showing a **TEST** label in the top bar so nobody enters real bookings there.
+4. From then on, every new patch or screen goes to the test copy first. Check it there, then run it on the real project.
+5. Keep the real project's backup routine as in section 8 (a backup before each patch).
+Not needed before this point: while the live project only holds test data, it is the test server.
+
+## 8. Every week
 On the backup day the manager and owner see a banner — **Download backup** and keep the file safe (for example in a work drive).
 A free Supabase project is paused after about a week without use; opening the app once a week prevents that.
 
@@ -57,11 +66,11 @@ A free Supabase project is paused after about a week without use; opening the ap
 - Never paste the secret / service_role key or database password into the repo, a chat, or an email.
 - Staff passwords are only ever known to the staff member and the manager who set them.
 
-## Controls (Patches 14 to 17)
-Run in this order in Supabase → SQL Editor, before reloading the site: `patch_14_audit_log.sql`, `patch_15_reassign.sql`, `patch_16_close_controls.sql`, `patch_17_reports_merge_backup.sql`. Each is safe to run twice.
+## Controls (Patches 13 to 18)
+Run in this order in Supabase → SQL Editor, before reloading the site: `patch_13_dashboard_extra.sql`, `patch_14_audit_log.sql`, `patch_15_reassign.sql`, `patch_16_close_controls.sql`, `patch_17_reports_merge_backup.sql`, `patch_18_audit_grant.sql`. Each is safe to run twice.
 
 **Login lockout (Supabase setting, not part of the app):** Supabase dashboard → Authentication → Rate Limits (and Attack Protection / CAPTCHA where your plan offers it) to limit repeated sign-in attempts.
 
 **Two-step sign-in:** Setup → Salon settings → Sign-in protection → tick "Require two-step sign-in". Each manager and owner then enrols an authenticator app at their next sign-in. If a phone is lost: Supabase dashboard → Authentication → Users → the user → remove the MFA factor. This is enforced by the website at sign-in; it is not a database-level rule.
 
-**Backups:** the app downloads a file (Setup → Salon settings → Backup). Supabase's own automatic backups depend on your plan (Pro and above keep daily backups; the free plan does not). Check Database → Backups in the dashboard.
+**Backups:** one button (Setup → Salon settings → Backup) downloads a .json file (used to restore) and a readable Excel workbook. It is recorded in the Audit log only after the .json file is really saved. Supabase's own automatic backups depend on your plan (Pro and above keep daily backups; the free plan does not). Check Database → Backups in the dashboard.
