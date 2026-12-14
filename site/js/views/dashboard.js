@@ -1,7 +1,8 @@
-import { state, fetchBookings, techName, fetchApprovals, dashboardData, dashboardExtra, commissionDays, fetchSalonTarget, fetchTipsOwed, fetchPayouts } from '../store.js?v=202612141629';
-import { h, toast, errMsg, statusBadge, money, setKids } from '../ui.js?v=202612141629';
-import { todayKey, addDays, dayRange, timeKey } from '../logic.js?v=202612141629';
-import { barChart, hBars, meter, lineChart, donut, stackBar, heatmap, stackCols, ring, PAL } from '../charts.js?v=202612141629';
+import { state, fetchBookings, techName, fetchApprovals, dashboardData, dashboardExtra, commissionDays, fetchSalonTarget, fetchTipsOwed, fetchPayouts } from '../store.js?v=202612141651';
+import { h, toast, errMsg, statusBadge, money, setKids } from '../ui.js?v=202612141651';
+import { loadAttention } from '../absence.js?v=202612141651';
+import { todayKey, addDays, dayRange, timeKey } from '../logic.js?v=202612141651';
+import { barChart, hBars, meter, lineChart, donut, stackBar, heatmap, stackCols, ring, PAL } from '../charts.js?v=202612141651';
 
 const dayLabel = k => String(+k.slice(8, 10));
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
@@ -174,7 +175,13 @@ export async function mount(root) {
         moneyError ? h('p', { class: 'hint' }, `Charts are not available yet: ${errMsg(moneyError)}`) : null, opsBlock);
     } catch (e) { toast(errMsg(e), 'error'); }
   }
-  root.replaceChildren(h('h2', { class: 'view-title' }, 'Dashboard'), body);
+  const absBox = h('div', {});
+  root.replaceChildren(h('h2', { class: 'view-title' }, 'Dashboard'), absBox, body);
+  if (role === 'reception' || role === 'manager') loadAttention().then(items => {
+    if (!items.length) return;
+    setKids(absBox, h('a', { class: 'warn-box abs-box', href: '#/roster', style: 'display:block;text-decoration:none' },
+      h('strong', {}, `${items.length} booking${items.length > 1 ? 's' : ''} with a technician who is absent`), ' · open the Roster to reassign them'));
+  });
   await load();
   return { refresh: load };
 }

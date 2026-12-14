@@ -1,10 +1,10 @@
 import {
-  state, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
+  state, lineAbsent, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, addInvoice, reopenBooking, requestRefund, decideRefund, reassignLine,
-} from '../store.js?v=202612141629';
-import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612141629';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612141629';
-import { pickService } from '../picker.js?v=202612141629';
+} from '../store.js?v=202612141651';
+import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612141651';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612141651';
+import { pickService } from '../picker.js?v=202612141651';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -33,10 +33,11 @@ async function list(root) {
     let total = null;
     try { total = jobTotals(b, b.booking_lines || []).total; } catch { /* leave blank */ }
     const d = new Date(b.start_at);
+    const absent = ['Confirmed', 'Arrived', 'In Progress'].includes(b.status) && lines.some(lineAbsent);
     return h('a', { class: `jc-row st-${stKey(b.status)}`, href: `#/jobcards/${b.id}` },
       h('div', { class: 'jc-time' }, h('strong', {}, timeKey(d)), S.term.length >= 2 ? h('span', {}, fmtDay(dateKey(d), { day: 'numeric', month: 'short' })) : null),
       h('div', { class: 'jc-main' },
-        h('div', { class: 'jc-top' }, h('strong', { class: 'jc-name' }, b.customer_name), h('span', { class: `jc-loc ${b.location === 'HS' ? 'hs' : ''}` }, b.location === 'HS' ? 'Home' : 'Salon')),
+        h('div', { class: 'jc-top' }, h('strong', { class: 'jc-name' }, b.customer_name), absent ? h('span', { class: 'abs-pill', title: 'The technician is not working that day. Reassign from the Roster page.' }, 'Technician absent') : null, h('span', { class: `jc-loc ${b.location === 'HS' ? 'hs' : ''}` }, b.location === 'HS' ? 'Home' : 'Salon')),
         h('div', { class: 'jc-svcs' }, lines.map(l => h('span', { class: 'jc-svc' }, l.name))),
         h('div', { class: 'jc-meta' }, b.customers?.phone ? `${b.customers.phone} · ` : '', b.ref, techs.length ? ` · ${techs.join(', ')}` : '', S.notes.has(b.id) ? h('span', { class: 'jc-note' }, ' · Note from technician') : null)),
       h('div', { class: 'jc-side' }, statusBadge(b.status), total != null ? h('span', { class: 'jc-total' }, money(total)) : null));

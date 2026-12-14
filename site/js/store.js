@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612141629';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612141629';
+import { CONFIG } from './config.js?v=202612141651';
+import { dayRange, phoneKey, dateKey, weekdayOf, addDays, todayKey } from './logic.js?v=202612141651';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -231,7 +231,7 @@ export const completeBooking = (id, invoiceNo = null, tips = [], posTotal = null
 export const addInvoice = (id, invoiceNo, posTotal) => rpc('add_invoice', { p_booking: id, p_invoice_no: invoiceNo, p_pos_total: posTotal });
 export const dayInvoiceIssues = day => rpc('day_invoice_issues', { p_day: day });
 // the website needs the database to be at this patch (see Setup, Database version)
-export const REQUIRED_PATCH = 23;
+export const REQUIRED_PATCH = 24;
 export async function dbPatchLevel() { try { return Number(await rpc('db_patch_level')) || 0; } catch { return 0; } }
 export async function fetchPatchLog() { return ok(await sb.from('patch_log').select('*').order('patch', { ascending: false })); }
 export const reopenBooking = (id, reason) => rpc('reopen_booking', { p_booking: id, p_reason: reason });
@@ -311,7 +311,7 @@ export async function fetchOverrides(from, to) {
   return ok(await sb.from('roster_overrides').select('*').gte('work_date', from).lte('work_date', to));
 }
 // working = true/false sets an override; working = null goes back to the weekly pattern
-export async function setOverride({ techId = null, profileId = null, date, working, note = null }) {
+export async function setOverride({ techId = null, profileId = null, date, working, note = null, absenceType = null, absenceGroup = null }) {
   const col = techId ? 'technician_id' : 'profile_id', id = techId || profileId;
   const mine = o => o[col] === id && o.work_date === date;
   if (working === null) {
@@ -321,10 +321,40 @@ export async function setOverride({ techId = null, profileId = null, date, worki
   }
   const existing = (state.overrides || []).find(mine);
   const row = ok(existing
-    ? await sb.from('roster_overrides').update({ working, note: note || null }).eq('id', existing.id).select().single()
-    : await sb.from('roster_overrides').insert({ [col]: id, work_date: date, working, note: note || null }).select().single());
+    ? await sb.from('roster_overrides').update({ working, note: note || null, absence_type: absenceType, absence_group: absenceGroup }).eq('id', existing.id).select().single()
+    : await sb.from('roster_overrides').insert({ [col]: id, work_date: date, working, note: note || null, absence_type: absenceType, absence_group: absenceGroup }).select().single());
   state.overrides = [...(state.overrides || []).filter(o => !mine(o)), row];
 }
+
+
+// An absence: the person is off for every day from..to, with a type (Annual / Sick / Unpaid leave, Other). One group id ties the days together.
+export async function addAbsence({ techId = null, profileId = null, type, from, to, note = null }) {
+  const col = techId ? 'technician_id' : 'profile_id', id = techId || profileId, group = crypto.randomUUID();
+  const dates = []; for (let d = from; d <= to; d = addDays(d, 1)) dates.push(d);
+  if (!dates.length || dates.length > 120) throw new Error('Choose a range of up to 120 days');
+  ok(await sb.from('roster_overrides').delete().eq(col, id).gte('work_date', from).lte('work_date', to));
+  const rows = ok(await sb.from('roster_overrides').insert(dates.map(d => ({ [col]: id, work_date: d, working: false, note: note || null, absence_type: type, absence_group: group }))).select());
+  state.overrides = [...(state.overrides || []).filter(o => !(o[col] === id && o.work_date >= from && o.work_date <= to)), ...rows];
+  return rows.length;
+}
+export async function cancelAbsence(group) {
+  ok(await sb.from('roster_overrides').delete().eq('absence_group', group));
+  state.overrides = (state.overrides || []).filter(o => o.absence_group !== group);
+}
+// Upcoming bookings (from today, 90 days) with a live service line whose technician is not working that day.
+export async function absentBookings() {
+  const t0 = todayKey(), [from] = dayRange(t0), [, to] = dayRange(addDays(t0, 90));
+  const bs = await fetchBookings({ from, to });
+  const out = [];
+  for (const b of bs) {
+    if (!['Confirmed', 'Arrived', 'In Progress'].includes(b.status)) continue;
+    const lines = (b.booking_lines || []).filter(l => l.status === 'active' && l.technician_id && !worksOn(l.technician_id, dateKey(new Date(l.start_at))));
+    if (lines.length) out.push({ booking: b, lines });
+  }
+  state.attention = out;
+  return out;
+}
+export const lineAbsent = l => !!l && l.status === 'active' && !!l.technician_id && !worksOn(l.technician_id, dateKey(new Date(l.start_at)));
 
 // ---- controls: audit, reassign, merge, backup ----
 export const auditList = (area = null, limit = 200) => rpc('audit_list', { p_area: area, p_limit: limit });
@@ -359,7 +389,7 @@ export async function runBackup(confirmSaved) {
   else saveFile(json, jsonName);
   data.excelFailed = false;
   try {
-    const { backupWorkbook } = await import('./backupxls.js?v=202612141629');
+    const { backupWorkbook } = await import('./backupxls.js?v=202612141651');
     const buf = await (await backupWorkbook(data)).xlsx.writeBuffer();
     await new Promise(r => setTimeout(r, 400)); // some browsers drop a second download that starts in the same instant
     saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), xlsName);

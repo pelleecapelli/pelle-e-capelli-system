@@ -653,3 +653,11 @@ td.acts { white-space: normal; } td.acts .btn, td.acts button { margin: .15rem .
 .tp-panel .picker-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; } .tp-panel .picker-search { width: 100%; margin-bottom: .5rem; }
 .tp-panel .tp-list { margin-top: 0; }
 @media (min-width: 641px) { .tp-panel .picker-top .btn { display: none; } }
+
+/* absences */
+.rs-btn.abs { background: #fbf0d6; border-color: #ecd2a0; color: #8a5a00; }
+.abs-box { margin-bottom: .9rem; background: #fdeceb; color: #8a1f17; } .abs-box .hint { margin: .2rem 0 .5rem; }
+.abs-row { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .5rem 0; border-top: 1px solid rgba(0,0,0,.08); flex-wrap: wrap; }
+.abs-pill { display: inline-block; font-size: .72rem; font-weight: 600; color: #b3261e; background: #fdeceb; border: 1px solid #f3c4c0; border-radius: 999px; padding: .1rem .5rem; margin-left: .4rem; white-space: nowrap; }
+
+.cal-block.abs-ev { outline: 2px solid #b3261e; outline-offset: -2px; } .cal-block .abs-tag { color: #b3261e; font-style: normal; font-weight: 600; font-size: .72rem; display: block; }

@@ -1,9 +1,9 @@
-import { state, fetchBookings, isFrontDesk, techName, worksOn } from '../store.js?v=202612141629';
-import { h, toast, errMsg, money, statusBadge, setKids, debounce } from '../ui.js?v=202612141629';
+import { state, fetchBookings, isFrontDesk, techName, worksOn, lineAbsent } from '../store.js?v=202612141651';
+import { h, toast, errMsg, money, statusBadge, setKids, debounce } from '../ui.js?v=202612141651';
 import {
   todayKey, addDays, startOfWeek, dayRange, fmtDay, timeKey, minutesOf, minutesToTime, weekdayOf,
   layoutLanes, dateKey, WEEKDAYS, jobTotals,
-} from '../logic.js?v=202612141629';
+} from '../logic.js?v=202612141651';
 
 const PPM = 1.5; // pixels per minute (45px per half hour)
 
@@ -63,7 +63,7 @@ export async function mount(root) {
       const wd = weekdayOf(S.date);
       cols = state.technicians
         .filter(t => t.active && (S.tech === 'all' || t.id === S.tech))
-        .map(t => { const on = worksOn(t.id, S.date); return { key: t.id, title: t.name, sub: on ? '' : 'Off today', off: !on, date: S.date, tech: t.id, match: b => (b.booking_lines || []).some(l => l.technician_id === t.id && l.status === 'active') }; });
+        .map(t => { const on = worksOn(t.id, S.date); return { key: t.id, title: t.name, sub: on ? '' : ((state.overrides || []).find(x => x.technician_id === t.id && x.work_date === S.date)?.absence_type || 'Off today'), off: !on, date: S.date, tech: t.id, match: b => (b.booking_lines || []).some(l => l.technician_id === t.id && l.status === 'active') }; });
     } else {
       const ws = startOfWeek(S.date);
       cols = Array.from({ length: 7 }, (_, i) => {
@@ -106,14 +106,16 @@ export async function mount(root) {
         const top = (sm - open) * PPM, hgt = Math.max((em - sm) * PPM - 2, 24), tiny = hgt < 44;
         const w = 100 / it.lanes;
         const services = (b.booking_lines || []).filter(s => s.status === 'active' && (!col.tech || s.technician_id === col.tech)).map(s => s.name).join(', ');
+        const absent = (b.booking_lines || []).some(l => lineAbsent(l) && (!col.tech || l.technician_id === col.tech)) && ['Confirmed', 'Arrived', 'In Progress'].includes(b.status);
         return h('button', {
-          class: `cal-block st-${b.status.toLowerCase().replace(/\s+/g, '-')}${tiny ? ' tiny' : ''}`,
+          class: `cal-block st-${b.status.toLowerCase().replace(/\s+/g, '-')}${tiny ? ' tiny' : ''}${absent ? ' abs-ev' : ''}`,
           style: `top:${top}px;height:${hgt}px;left:calc(${it.lane * w}% + 2px);width:calc(${w}% - 4px)`,
-          title: `${b.ref} · ${b.customer_name} · ${services}`,
+          title: `${absent ? 'Technician absent. ' : ''}${b.ref} · ${b.customer_name} · ${services}`,
           onclick: () => { location.hash = front ? `#/jobcards/${b.id}` : `#/myday/${dateKey(new Date(b.start_at))}`; },
         },
         h('strong', {}, `${timeKey(bs)}–${timeKey(be)}`),
         h('span', {}, b.customer_name),
+        absent ? h('em', { class: 'abs-tag' }, '⚠ Technician absent') : null,
         b.location === 'HS' ? h('em', {}, '🏠 Home') : null,
         h('small', {}, services));
       }));
