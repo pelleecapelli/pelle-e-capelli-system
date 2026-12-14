@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612140905';
-import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612140905';
+import { CONFIG } from './config.js?v=202612140935';
+import { dayRange, phoneKey, dateKey, weekdayOf } from './logic.js?v=202612140935';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -226,8 +226,8 @@ export const commissionDays = (from, to) => rpc('commission_days', { p_from: fro
 export const receptionBonusDays = (from, to) => rpc('reception_bonus_days', { p_from: from, p_to: to });
 export const reportData = (from, to) => rpc('report_data', { p_from: from, p_to: to });
 export const daySummary = day => rpc('day_summary', { p_day: day });
-export const closeDay = (day, note = null) => rpc('close_day', { p_day: day, p_note: note });
-export const reopenDay = day => rpc('reopen_day', { p_day: day });
+export const closeDay = (day, note = null, counted = null, cashReason = null) => rpc('close_day', { p_day: day, p_note: note, p_counted: counted, p_cash_reason: cashReason });
+export const reopenDay = (day, reason) => rpc('reopen_day', { p_day: day, p_reason: reason });
 export const payOutTips = (techId, note = null) => rpc('pay_out_tips', { p_tech: techId, p_note: note });
 export const signoffPayout = id => rpc('signoff_payout', { p_id: id });
 export async function fetchSalonTarget() {
@@ -296,4 +296,47 @@ export async function setOverride({ techId = null, profileId = null, date, worki
     ? await sb.from('roster_overrides').update({ working, note: note || null }).eq('id', existing.id).select().single()
     : await sb.from('roster_overrides').insert({ [col]: id, work_date: date, working, note: note || null }).select().single());
   state.overrides = [...(state.overrides || []).filter(o => !mine(o)), row];
+}
+
+// ---- controls: audit, reassign, merge, backup ----
+export const auditList = (area = null, limit = 200) => rpc('audit_list', { p_area: area, p_limit: limit });
+export const auditStaff = (user, action, detail = {}) => rpc('audit_staff', { p_user: user, p_action: action, p_detail: detail });
+export const reassignLine = (line, tech, reason) => rpc('reassign_line', { p_line: line, p_tech: tech, p_reason: reason });
+export const reassignUpcoming = (from, to, reason) => rpc('reassign_upcoming', { p_from: from, p_to: to, p_reason: reason });
+export const staffOpenWork = user => rpc('staff_open_work', { p_user: user });
+export const exceptionsReport = (from, to) => rpc('exceptions_report', { p_from: from, p_to: to });
+export const mergeCustomers = (keep, remove) => rpc('merge_customers', { p_keep: keep, p_remove: remove });
+export const noteBackup = () => rpc('note_backup');
+export const lastBackup = () => rpc('last_backup');
+
+// Download the backup file now and record it (the audit log shows when, and the reminder goes quiet)
+export async function runBackup() {
+  const data = await exportBackup();
+  const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' });
+  const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pelle-e-capelli-backup-${day}.json`; document.body.append(a); a.click(); a.remove();
+  try { await noteBackup(); } catch { /* the file is saved either way */ }
+  return data;
+}
+
+// ---- two-step sign-in (authenticator app) ----
+export async function mfaState() {
+  const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal?.currentLevel === 'aal2') return { need: null };
+  const { data: f } = await sb.auth.mfa.listFactors();
+  const totp = (f?.totp || []).find(x => x.status === 'verified');
+  return totp ? { need: 'verify', factorId: totp.id } : { need: 'enrol' };
+}
+export async function mfaEnrol() {
+  const { data: f } = await sb.auth.mfa.listFactors();
+  for (const x of f?.all || []) if (x.factor_type === 'totp' && x.status === 'unverified') await sb.auth.mfa.unenroll({ factorId: x.id });
+  const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Authenticator ${Date.now()}` });
+  if (error) throw error;
+  return { factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
+}
+export async function mfaVerify(factorId, code) {
+  const { data: ch, error } = await sb.auth.mfa.challenge({ factorId });
+  if (error) throw error;
+  const { error: e2 } = await sb.auth.mfa.verify({ factorId, challengeId: ch.id, code: String(code).trim() });
+  if (e2) throw e2;
 }

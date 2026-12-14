@@ -1,10 +1,10 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
-  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin, applyLogo, deleteService, setServiceActive } from '../store.js?v=202612140905';
-import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612140905';
-import { WEEKDAYS, todayKey } from '../logic.js?v=202612140905';
-import { downloadSheet, readXlsx } from '../xlsx.js?v=202612140905';
-import { parseServiceRows, SVC_COLS } from '../svcimport.js?v=202612140905';
+  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin, applyLogo, deleteService, setServiceActive, runBackup, lastBackup } from '../store.js?v=202612140935';
+import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612140935';
+import { WEEKDAYS, todayKey } from '../logic.js?v=202612140935';
+import { downloadSheet, readXlsx } from '../xlsx.js?v=202612140935';
+import { parseServiceRows, SVC_COLS } from '../svcimport.js?v=202612140935';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));
@@ -307,7 +307,7 @@ export async function mount(root) {
       afterDisc: h('input', { type: 'checkbox', checked: !!s.commission_after_discount }),
       extras: h('select', {}, h('option', { value: 'confirm', selected: s.extras_need_confirmation !== false }, 'Reception must confirm each one (recommended)'), h('option', { value: 'now', selected: s.extras_need_confirmation === false }, 'Count immediately; reception reviews and can reject')),
     };
-    return h('section', { class: 'card' }, h('h3', {}, 'Salon settings'), logoBox(),
+    const main = h('section', { class: 'card' }, h('h3', {}, 'Salon settings'), logoBox(),
       h('div', { class: 'grid3' }, field('Salon name', f.name), field('Tax registration no. (TRN)', f.trn), field('VAT %', f.vat), field('Opens', f.open), field('Closes', f.close), field('Booking time step', f.slot),
         field('Cleaning buffer between clients (min)', f.buffer), field('Maximum discount (% of subtotal)', f.cap), field('Flag changes within (hours of the start)', f.late), field('Weekly backup reminder on', f.backup)),
       field('Closed days', dayChecks(closed, (i, on) => (on ? closed.add(i) : closed.delete(i)))),
@@ -320,6 +320,21 @@ export async function mount(root) {
           vat_rate: Math.max(0, num(f.vat)) / 100, discount_cap: Math.min(1, Math.max(0, num(f.cap)) / 100), late_change_hours: Math.max(0, num(f.late)), backup_weekday: num(f.backup), closed_weekdays: [...closed],
           commission_after_discount: f.afterDisc.checked, extras_need_confirmation: f.extras.value !== 'now' }), 'Settings saved');
       } }, 'Save settings') : null);
+    const sec = { m: h('input', { type: 'number', min: 5, max: 480, value: s.idle_minutes_manager ?? 30 }), t: h('input', { type: 'number', min: 5, max: 480, value: s.idle_minutes_staff ?? 60 }), mfa: h('input', { type: 'checkbox', checked: !!s.require_mfa }) };
+    const security = h('section', { class: 'card' }, h('h3', {}, 'Sign-in protection'),
+      h('div', { class: 'grid3' }, field('Sign out manager and owner after idle (minutes)', sec.m), field('Sign out reception and technicians after idle (minutes)', sec.t)),
+      h('label', { class: 'check' }, sec.mfa, ' Require two-step sign-in (authenticator app) for the manager and owner'),
+      h('p', { class: 'hint' }, 'When this is on, each manager and owner sets up an authenticator app at their next sign-in, then enters a 6-digit code every time. If someone loses their phone, a code reset is done in the Supabase dashboard (Authentication → Users). Password lockout after wrong attempts is a Supabase setting, see the go-live notes.'),
+      canEdit ? h('button', { class: 'btn primary', type: 'button', onclick: () => {
+        const m = Math.round(num(sec.m, 30)), t = Math.round(num(sec.t, 60));
+        if (m < 5 || m > 480 || t < 5 || t > 480) { toast('Choose between 5 and 480 minutes', 'error'); return; }
+        guard(() => saveSettings({ idle_minutes_manager: m, idle_minutes_staff: t, require_mfa: sec.mfa.checked }), 'Saved');
+      } }, 'Save sign-in protection') : null);
+    const lastLine = h('p', { class: 'hint' }, 'Checking the last backup…');
+    lastBackup().then(v => { lastLine.textContent = v ? `Last backup downloaded: ${new Date(v).toLocaleString('en-GB', { timeZone: 'Asia/Dubai' })}` : 'No backup has been downloaded yet.'; }).catch(() => { lastLine.textContent = ''; });
+    const backup = h('section', { class: 'card' }, h('h3', {}, 'Backup'), h('p', { class: 'hint' }, 'A file with all customers, bookings, job cards, payments, tips, day closes, prices and staff. Keep it somewhere safe, away from this computer. A reminder shows on the dashboard when none was downloaded for 7 days.'), lastLine,
+      canEdit ? h('button', { class: 'btn primary', type: 'button', onclick: async e => { const b = e.currentTarget; b.disabled = true; try { await runBackup(); toast('Backup saved. Keep the file somewhere safe.', 'success'); lastBackup().then(v => { if (v) lastLine.textContent = `Last backup downloaded: ${new Date(v).toLocaleString('en-GB', { timeZone: 'Asia/Dubai' })}`; }).catch(() => {}); } catch (err) { toast(errMsg(err), 'error'); } finally { b.disabled = false; } } }, 'Download backup now') : null);
+    return h('div', { class: 'stack' }, main, security, backup);
   }
 
   function draw() {

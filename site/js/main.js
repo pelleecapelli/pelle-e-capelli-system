@@ -1,8 +1,8 @@
-import { CONFIG } from './config.js?v=202612140905';
-const BUILD = '202612140905'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce, openModal } from './ui.js?v=202612140905';
-import { icon } from './icons.js?v=202612140905';
-import { todayKey, weekdayOf } from './logic.js?v=202612140905';
+import { CONFIG } from './config.js?v=202612140935';
+const BUILD = '202612140935'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce, openModal } from './ui.js?v=202612140935';
+import { icon } from './icons.js?v=202612140935';
+import { todayKey, weekdayOf } from './logic.js?v=202612140935';
 
 const ROUTES = {
   dashboard: { label: 'Dashboard',   icon: 'dashboard', roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },
@@ -16,6 +16,7 @@ const ROUTES = {
   reports:   { label: 'Reports',     icon: 'reports', roles: ['reception', 'manager', 'owner'],      load: () => import('./views/reports.js?v=' + BUILD) },
   closing:   { label: 'Close the day', icon: 'closing', roles: ['reception', 'manager', 'owner'],    load: () => import('./views/closing.js?v=' + BUILD) },
   setup:     { label: 'Setup',       icon: 'setup',   roles: ['manager'],                            load: () => import('./views/setup.js?v=' + BUILD) },
+  audit:     { label: 'Audit log',   icon: 'audit',   roles: ['manager', 'owner'],                   load: () => import('./views/audit.js?v=' + BUILD) },
   staff:     { label: 'Staff',       icon: 'staff',   roles: ['manager'],                            load: () => import('./views/staff.js?v=' + BUILD) },
 };
 
@@ -33,6 +34,7 @@ function notConfigured() {
 }
 
 function showLogin(message) {
+  clearTimeout(idleTimer); idleTimer = null;
   show(loginEl);
   const email = h('input', { type: 'email', required: true, autocomplete: 'username', placeholder: 'you@salon.com' });
   const pass = h('input', { type: 'password', required: true, autocomplete: 'current-password' });
@@ -54,6 +56,45 @@ function showLogin(message) {
   email.focus();
 }
 
+// Two-step sign-in for the manager and owner: enrol an authenticator app once, then enter the 6-digit code each sign-in.
+async function mfaGate() {
+  const st = await store.mfaState();
+  if (!st.need) return;
+  show(loginEl);
+  let factorId = st.factorId, qr = null;
+  const code = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, placeholder: '6-digit code' });
+  const err = h('p', { class: 'hint error' }, '');
+  const info = h('div', { class: 'stack' });
+  if (st.need === 'enrol') {
+    const e = await store.mfaEnrol(); factorId = e.factorId; qr = e;
+    info.append(h('p', {}, 'Two-step sign-in is required. Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator or similar), then enter the code it shows.'),
+      h('img', { src: e.qr, alt: 'QR code', style: 'width:180px;height:180px;align-self:center' }), h('p', { class: 'hint' }, `Cannot scan? Enter this key in the app: ${e.secret}`));
+  } else info.append(h('p', {}, 'Enter the 6-digit code from your authenticator app.'));
+  void qr;
+  await new Promise(resolve => {
+    const btn = h('button', { class: 'btn primary block', type: 'submit' }, 'Continue');
+    loginEl.replaceChildren(h('form', { class: 'login-card', onsubmit: async ev => {
+      ev.preventDefault(); btn.disabled = true; err.textContent = '';
+      try { await store.mfaVerify(factorId, code.value); resolve(); } catch (ex) { err.textContent = 'That code was not accepted. Try the newest code.'; btn.disabled = false; }
+    } }, h('h1', {}, CONFIG.SALON_NAME), info, h('label', { class: 'field' }, h('span', {}, 'Code'), code), err, btn,
+    h('button', { class: 'btn block', type: 'button', onclick: async () => { await store.signOut(); showLogin(); } }, 'Sign out')));
+    code.focus();
+  });
+}
+
+// Sign out after a period without activity (minutes set in Setup, longer for reception and technicians)
+let idleTimer = null, idleReset = null, idleBound = false;
+function startIdle() {
+  const s = store.state.settings || {}, role = store.state.profile.role;
+  const mins = ['manager', 'owner'].includes(role) ? (s.idle_minutes_manager || 30) : (s.idle_minutes_staff || 60);
+  idleReset = () => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(async () => { idleTimer = null; unsubscribe(); current?.destroy?.(); current = null; try { await store.signOut(); } catch { /* ignore */ } showLogin(`You were signed out after ${mins} minutes without activity.`); }, mins * 60000);
+  };
+  if (!idleBound) { ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'].forEach(ev => window.addEventListener(ev, () => { if (idleTimer) idleReset?.(); }, { passive: true })); idleBound = true; }
+  idleReset();
+}
+
 async function boot() {
   try {
     const user = await store.getSessionUser();
@@ -64,7 +105,9 @@ async function boot() {
       return showLogin('Your account has no role yet. Ask the manager to set it up.');
     }
     await store.loadReference();
+    if (['manager', 'owner'].includes(store.state.profile.role) && store.state.settings?.require_mfa) await mfaGate();
     buildShell();
+    startIdle();
     show(appEl);
     subscribe();
     await route();
@@ -132,24 +175,27 @@ function buildShell() {
   backupBanner();
 }
 
-// Sunday (or the day set in Setup): remind the manager and owner to download a backup
-function backupBanner() {
+// Remind the manager and owner when no backup was downloaded for 7 days, or on the backup day set in Setup
+async function backupBanner() {
   const role = store.state.profile.role;
   if (!['manager', 'owner'].includes(role)) return;
+  let last = null;
+  try { last = role === 'manager' ? await store.lastBackup() : null; } catch { /* old database: fall back to the weekday reminder */ }
   const today = todayKey(), wd = weekdayOf(today), want = store.state.settings?.backup_weekday ?? 0;
-  if (wd !== want || lsGet('backup-done') === today) return;
+  const ageDays = last ? (Date.now() - Date.parse(last)) / 86400000 : null;
+  const overdue = role === 'manager' && (last === null ? true : ageDays >= 7);
+  const backupDay = wd === want && lsGet('backup-done') !== today && (ageDays === null || ageDays >= 1);
+  if (!overdue && !backupDay) return;
   const box = document.getElementById('banner-root');
   const btn = h('button', { class: 'btn small primary', type: 'button', onclick: async () => {
     btn.disabled = true;
     try {
-      const data = await store.exportBackup();
-      const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
-      const a = h('a', { href: URL.createObjectURL(blob), download: `pelle-e-capelli-backup-${today}.json` }); document.body.append(a); a.click(); a.remove();
+      const data = await store.runBackup();
       lsSet('backup-done', today); box.replaceChildren();
       toast(data.skipped.length ? `Backup saved (some tables were not readable: ${data.skipped.join(', ')})` : 'Backup saved. Keep the file somewhere safe.', 'success');
     } catch (e) { toast(errMsg(e), 'error'); btn.disabled = false; }
   } }, 'Download backup');
-  box.replaceChildren(h('div', { class: 'banner' }, h('span', {}, 'It is backup day. Download this week’s backup and keep the file somewhere safe.'), btn,
+  box.replaceChildren(h('div', { class: 'banner' }, h('span', {}, last === null && overdue ? 'No backup has been downloaded yet. Download one and keep the file somewhere safe.' : overdue ? `The last backup was ${Math.floor(ageDays)} days ago. Download a new one and keep the file somewhere safe.` : 'It is backup day. Download this week’s backup and keep the file somewhere safe.'), btn,
     h('button', { class: 'btn small', type: 'button', onclick: () => box.replaceChildren() }, 'Later')));
 }
 

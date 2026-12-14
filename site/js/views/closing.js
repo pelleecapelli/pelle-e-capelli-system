@@ -1,8 +1,8 @@
-import { state, daySummary, closeDay, reopenDay, fetchClose, salonName, logoUrl } from '../store.js?v=202612140905';
-import { h, toast, errMsg, money, confirmDialog } from '../ui.js?v=202612140905';
-import { downloadXlsx } from '../xlsx.js?v=202612140905';
-import { CONFIG } from '../config.js?v=202612140905';
-import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612140905';
+import { state, daySummary, closeDay, reopenDay, fetchClose, salonName, logoUrl } from '../store.js?v=202612140935';
+import { h, toast, errMsg, money, confirmDialog, askDialog } from '../ui.js?v=202612140935';
+import { downloadXlsx } from '../xlsx.js?v=202612140935';
+import { CONFIG } from '../config.js?v=202612140935';
+import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612140935';
 
 const num = v => Number(v || 0);
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
@@ -106,7 +106,7 @@ export async function mount(root, { arg } = {}) {
         ? h('section', { class: 'card' }, h('h3', {}, `${open.length} thing${open.length > 1 ? 's' : ''} to sort out before closing`),
             h('div', { class: 'stack' }, open.map(u => h('a', { class: 'open-item', href: `#/jobcards/${u.booking_id}` }, h('strong', {}, u.ref), h('span', {}, `${u.customer} — ${u.text}`)))))
         : h('section', { class: 'card' }, h('h3', {}, 'Nothing left open'), h('p', { class: 'hint' }, 'Every booking is completed, cancelled or marked no-show, and nothing is waiting for approval.')));
-    } else blocks.push(h('section', { class: 'card' }, h('span', { class: 'pill ok' }, `🔒 Closed ${new Date(S.closed.closed_at).toLocaleString('en-GB', { timeZone: 'Asia/Dubai' })}`), S.closed.note ? h('p', {}, S.closed.note) : null));
+    } else blocks.push(h('section', { class: 'card' }, h('span', { class: 'pill ok' }, `🔒 Closed ${new Date(S.closed.closed_at).toLocaleString('en-GB', { timeZone: 'Asia/Dubai' })}`), S.closed.note ? h('p', {}, S.closed.note) : null, S.closed.cash_counted != null ? h('p', { class: S.closed.cash_diff != 0 ? 'attn' : 'muted' }, `Cash: expected AED ${fm(S.closed.cash_expected)} · counted AED ${fm(S.closed.cash_counted)}${S.closed.cash_diff != 0 ? ` · difference AED ${fm(S.closed.cash_diff)}${S.closed.cash_reason ? ' (' + S.closed.cash_reason + ')' : ''}` : ''}`) : null));
 
     const sales = sum(s.jobs, j => j.total), vat = sum(s.jobs, j => j.vat), net = sales - vat, refunds = sum(s.refunds, r => r.amount);
     blocks.push(
@@ -129,11 +129,18 @@ export async function mount(root, { arg } = {}) {
     ];
     if (!closed && front) acts.push(h('button', { class: 'btn primary', type: 'button', disabled: open.length > 0, onclick: async () => {
       if (!await confirmDialog(`Close ${fmtDayLong(S.day)}? The report is saved as it is now.`, 'Close the day')) return;
-      try { await closeDay(S.day); toast('Day closed', 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); }
+      const cashIn = sum((S.s.payments || []).filter(p => p.method === 'Cash'), p => p.amount), cashOut = sum((S.s.refunds || []).filter(p => p.method === 'Cash'), p => p.amount);
+      const expected = Math.round((cashIn - cashOut) * 100) / 100;
+      const counted = await askDialog({ title: 'Cash count', message: `Expected cash in the drawer: AED ${fm(expected)} (cash payments minus cash refunds). Count the drawer and enter the amount.`, label: 'Counted cash (AED)', type: 'number', okLabel: 'Next' });
+      if (counted === null) return;
+      const diff = Math.round((Number(counted) - expected) * 100) / 100;
+      let why = null;
+      if (diff !== 0) { why = await askDialog({ title: 'Cash difference', message: `The drawer is ${diff < 0 ? 'short by' : 'over by'} AED ${fm(Math.abs(diff))}. Say why.`, label: 'Reason', okLabel: 'Close the day', danger: true }); if (why === null) return; }
+      try { await closeDay(S.day, null, Number(counted), why); toast('Day closed', 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); }
     } }, 'Close the day'));
     if (closed && role === 'manager') acts.push(h('button', { class: 'btn danger-ghost', type: 'button', onclick: async () => {
-      if (!await confirmDialog('Reopen this day? The saved report is removed and can be closed again.', 'Reopen', true)) return;
-      try { await reopenDay(S.day); toast('Day reopened', 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); }
+      const why = await askDialog({ title: 'Reopen this day', message: 'The saved report is removed and the day can be closed again. This is recorded in the audit log.', label: 'Reason', okLabel: 'Reopen', danger: true }); if (why === null) return;
+      try { await reopenDay(S.day, why); toast('Day reopened', 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); }
     } }, 'Reopen'));
     out.replaceChildren(...blocks, h('div', { class: 'row gap wrap no-print' }, acts), h('p', { class: 'hint no-print' }, 'Download PDF opens your browser’s print window — choose “Save as PDF” as the printer.'));
   }

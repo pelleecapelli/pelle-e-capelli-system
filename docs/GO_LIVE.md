@@ -56,3 +56,12 @@ A free Supabase project is paused after about a week without use; opening the ap
 - The repository is public (needed for the free website host). It contains **no customer data** and only the project URL and the public key, which are designed to be public.
 - Never paste the secret / service_role key or database password into the repo, a chat, or an email.
 - Staff passwords are only ever known to the staff member and the manager who set them.
+
+## Controls (Patches 14 to 17)
+Run in this order in Supabase → SQL Editor, before reloading the site: `patch_14_audit_log.sql`, `patch_15_reassign.sql`, `patch_16_close_controls.sql`, `patch_17_reports_merge_backup.sql`. Each is safe to run twice.
+
+**Login lockout (Supabase setting, not part of the app):** Supabase dashboard → Authentication → Rate Limits (and Attack Protection / CAPTCHA where your plan offers it) to limit repeated sign-in attempts.
+
+**Two-step sign-in:** Setup → Salon settings → Sign-in protection → tick "Require two-step sign-in". Each manager and owner then enrols an authenticator app at their next sign-in. If a phone is lost: Supabase dashboard → Authentication → Users → the user → remove the MFA factor. This is enforced by the website at sign-in; it is not a database-level rule.
+
+**Backups:** the app downloads a file (Setup → Salon settings → Backup). Supabase's own automatic backups depend on your plan (Pro and above keep daily backups; the free plan does not). Check Database → Backups in the dashboard.

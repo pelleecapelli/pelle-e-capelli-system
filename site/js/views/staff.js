@@ -1,6 +1,6 @@
-import { state, fetchStaff, staffAdmin } from '../store.js?v=202612140905';
-import { h, toast, errMsg, openModal, setKids, confirmDialog } from '../ui.js?v=202612140905';
-import { WEEKDAYS, fmtDateTime } from '../logic.js?v=202612140905';
+import { state, fetchStaff, staffAdmin, staffOpenWork, reassignUpcoming, auditStaff } from '../store.js?v=202612140935';
+import { h, toast, errMsg, openModal, setKids, confirmDialog } from '../ui.js?v=202612140935';
+import { WEEKDAYS, fmtDateTime } from '../logic.js?v=202612140935';
 
 const ROLE_LABEL = { reception: 'Reception', technician: 'Technician', manager: 'Manager', owner: 'Owner' };
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
@@ -32,6 +32,30 @@ export async function mount(root) {
     return { pw, el: h('div', { class: 'row gap' }, h('div', { style: 'flex:1' }, pw), h('button', { class: 'btn small', type: 'button', onclick: () => { pw.value = generatePassword(); } }, 'Generate')) };
   }
 
+  // Switching a login off: show open work first, reassign upcoming services, ask why. Resolves with the reason, or null if cancelled.
+  async function deactivateFlow(p) {
+    const w = p.technician_id ? await staffOpenWork(p.user_id) : { lines: 0, tips_owed: 0, payouts_unsigned: 0 };
+    return new Promise(resolve => {
+      let done = false; const fin = v => { done = true; resolve(v); };
+      const others = state.technicians.filter(t => t.active && t.id !== p.technician_id);
+      const sel = h('select', {}, others.map(t => h('option', { value: t.id }, t.name)));
+      const reason = h('input', { type: 'text', placeholder: 'Reason (required)' });
+      const notes = [];
+      if (w.lines > 0) notes.push(h('li', {}, `${w.lines} upcoming service(s) need a new technician.`));
+      if (Number(w.tips_owed) > 0) notes.push(h('li', {}, `Tips owed: AED ${Number(w.tips_owed).toFixed(2)}. They stay visible for payout.`));
+      if (w.payouts_unsigned > 0) notes.push(h('li', {}, `${w.payouts_unsigned} tip payout(s) are waiting for sign-off.`));
+      openModal(`Switch off ${p.full_name || p.email}?`, h('div', { class: 'stack' },
+        notes.length ? h('ul', {}, notes) : h('p', {}, 'No open work.'),
+        w.lines > 0 ? field('Reassign all upcoming services to', sel) : null, field('Reason', reason),
+        h('p', { class: 'hint' }, 'History, commission and reports are kept. The person can no longer sign in. This is recorded in the audit log.')),
+      [{ label: 'Cancel', onClick: c => { fin(null); c(); } }, { label: w.lines > 0 ? 'Reassign and switch off' : 'Switch off', class: 'danger', onClick: async c => {
+        if (!reason.value.trim()) { toast('Give a reason', 'error'); return; }
+        if (w.lines > 0) { if (!sel.value) { toast('No other technician is available', 'error'); return; } await reassignUpcoming(p.technician_id, sel.value, `Account switched off: ${reason.value.trim()}`); }
+        fin(reason.value.trim()); c();
+      } }], { onClose: () => { if (!done) resolve(null); } });
+    });
+  }
+
   function staffDialog(p = null) {
     const isNew = !p;
     const f = { name: h('input', { type: 'text', value: p?.full_name || '' }), email: h('input', { type: 'email', value: p?.email || '', disabled: !isNew, autocomplete: 'off' }),
@@ -52,8 +76,14 @@ export async function mount(root) {
       [{ label: isNew ? 'Create login' : 'Save', class: 'primary', onClick: async close => {
         try {
           const base = { full_name: f.name.value.trim(), role: f.role.value, technician_id: p?.technician_id || null, working_days: [...days].sort() };
-          if (isNew) { await staffAdmin('create', { ...base, email: f.email.value.trim(), password: pwb.pw.value }); toast('Login created — pass the password to them in person', 'success'); }
-          else { await staffAdmin('update', { ...base, user_id: p.user_id, active: f.active.checked }); toast('Saved', 'success'); }
+          if (isNew) { const r = await staffAdmin('create', { ...base, email: f.email.value.trim(), password: pwb.pw.value }); try { if (r?.user_id) await auditStaff(r.user_id, 'created login', { role: base.role }); } catch { /* log only */ } toast('Login created — pass the password to them in person', 'success'); }
+          else {
+            let why = null;
+            if (p.active !== false && !f.active.checked) { why = await deactivateFlow(p); if (why === null) return; }
+            await staffAdmin('update', { ...base, user_id: p.user_id, active: f.active.checked });
+            try { if (why) await auditStaff(p.user_id, 'switched off login', { reason: why }); else await auditStaff(p.user_id, p.active === false && f.active.checked ? 'switched on login' : 'changed login', { role: base.role }); } catch { /* log only */ }
+            toast('Saved', 'success');
+          }
           close(); load();
         } catch (e) { toast(errMsg(e), 'error'); }
       } }]);

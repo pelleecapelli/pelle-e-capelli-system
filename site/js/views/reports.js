@@ -1,8 +1,8 @@
-import { state, reportData, commissionDays, receptionBonusDays, salonName } from '../store.js?v=202612140905';
-import { h, toast, errMsg, setKids } from '../ui.js?v=202612140905';
-import { todayKey, addDays, startOfWeek, fmtDay } from '../logic.js?v=202612140905';
-import { printDoc } from '../printdoc.js?v=202612140905';
-import { downloadXlsx } from '../xlsx.js?v=202612140905';
+import { state, reportData, commissionDays, receptionBonusDays, exceptionsReport, salonName } from '../store.js?v=202612140935';
+import { h, toast, errMsg, setKids } from '../ui.js?v=202612140935';
+import { todayKey, addDays, startOfWeek, fmtDay } from '../logic.js?v=202612140935';
+import { printDoc } from '../printdoc.js?v=202612140935';
+import { downloadXlsx } from '../xlsx.js?v=202612140935';
 
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 const num = v => Number(v || 0);
@@ -31,6 +31,7 @@ const kpiT = (l, v) => ({ l, v: String(v) });
 
 // ---------------------------------------------------------------- reports
 // Each report turns the data of the chosen period (d) — and the previous period (p) — into key figures and tables.
+const vis = () => REPORTS.filter(r => !r.only || r.only.includes(state.profile.role));
 const REPORTS = [
   { id: 'full', group: 'Full report', title: 'Full report', needs: ['comm', 'recep'], compare: true, build: ctx => {
     const by = id => REPORTS.find(r => r.id === id).build(ctx);
@@ -110,6 +111,13 @@ const REPORTS = [
       tables: [{ title: 'By reception staff', cols: [['Name'], ['Days worked', 'n'], ['Days target met', 'n'], ['Share', 'm']], rows, foot: ['Total', '', '', sum(rows, r => r[3])] }],
       note: 'The share is paid on days the salon reaches its daily target and the person was working (roster).' };
   } },
+  { id: 'exceptions', group: 'Controls', title: 'Exceptions', only: ['manager', 'owner'], needs: ['exc'], build: ({ exc }) => {
+    const items = (exc?.items || []), people = (exc?.by_person || []);
+    return { kpis: items.map(i => (i.amount == null ? kpiN(i.label, i.count) : { ...kpiM(i.label, i.amount), v: `${num(i.count)} · ${money(i.amount)}` })),
+      tables: [{ title: 'Exceptions in the period', cols: [['Item'], ['Count', 'n'], ['Amount', 'm']], rows: items.map(i => [i.label, i.count, i.amount]) },
+        { title: 'By person', cols: [['Name'], ['Discounts', 'n'], ['Discount amount', 'm'], ['Refunds', 'n'], ['Refund amount', 'm'], ['Reopens', 'n']], rows: people.map(p => [p.name, p.discounts, p.discount_amount, p.refunds, p.refund_amount, p.reopens]) }],
+      note: 'Discounts and refunds are counted on the day they were approved. Cash variances come from the cash count when a day was closed. Every item is also in the audit log.' };
+  } },
   { id: 'newret', group: 'Customers', title: 'New vs returning', build: ({ d }) => {
     const cs = [...group(d.jobs.filter(j => j.customer_id), j => j.customer_id)].map(([, js]) => ({ name: js[0].customer, phone: js[0].phone, visits: js.length, spent: sum(js, j => j.total), isNew: !js[0].prior }));
     const nw = cs.filter(c => c.isNew).length;
@@ -182,7 +190,7 @@ export async function mount(root) {
   const fromIn = h('input', { type: 'date', 'aria-label': 'From', onchange: () => { if (fromIn.value) { S.from = fromIn.value; S.preset = 'custom'; if (S.to < S.from) S.to = S.from; run(); } } });
   const toIn = h('input', { type: 'date', 'aria-label': 'To', onchange: () => { if (toIn.value) { S.to = toIn.value; S.preset = 'custom'; if (S.from > S.to) S.from = S.to; run(); } } });
   const list = h('nav', { class: 'rep-list', 'aria-label': 'Reports' });
-  const picker = h('select', { class: 'rep-pick', 'aria-label': 'Report', onchange: () => { S.rep = picker.value; run(); } }, [...group(REPORTS, r => r.group)].map(([g, rs]) => h('optgroup', { label: g }, rs.map(r => h('option', { value: r.id }, r.title)))));
+  const picker = h('select', { class: 'rep-pick', 'aria-label': 'Report', onchange: () => { S.rep = picker.value; run(); } }, [...group(vis(), r => r.group)].map(([g, rs]) => h('optgroup', { label: g }, rs.map(r => h('option', { value: r.id }, r.title)))));
   const rangeLbl = h('strong', { class: 'rep-range' });
 
   const rangeText = () => (S.from === S.to ? dLbl(S.from) : `${dLbl(S.from)} – ${dLbl(S.to)}`);
@@ -192,7 +200,7 @@ export async function mount(root) {
     setKids(chips, P.map(([k, l]) => h('button', { class: 'chip' + (S.preset === k ? ' on' : ''), type: 'button', onclick: () => { const x = P.find(p => p[0] === k); S.preset = k; S.from = x[2]; S.to = x[3]; run(); } }, l)), h('button', { class: 'chip' + (S.preset === 'custom' ? ' on' : ''), type: 'button', onclick: () => { S.preset = 'custom'; drawChrome(); } }, 'Custom'));
     fromIn.value = S.from; toIn.value = S.to; fromIn.hidden = toIn.hidden = S.preset !== 'custom';
     rangeLbl.textContent = rangeText(); picker.value = S.rep;
-    setKids(list, [...group(REPORTS, r => r.group)].map(([g, rs]) => h('div', {}, h('h4', {}, g), rs.map(r => h('a', { href: 'javascript:void(0)', class: S.rep === r.id ? 'on' : '', onclick: () => { S.rep = r.id; run(); } }, r.title)))));
+    setKids(list, [...group(vis(), r => r.group)].map(([g, rs]) => h('div', {}, h('h4', {}, g), rs.map(r => h('a', { href: 'javascript:void(0)', class: S.rep === r.id ? 'on' : '', onclick: () => { S.rep = r.id; run(); } }, r.title)))));
   }
 
   const tableEl = t => {
@@ -229,9 +237,9 @@ export async function mount(root) {
   // the chosen report, or always the full one for the "Download full report" button
   async function compute(rep) {
     const [pf, pt] = prevRange(S.from, S.to);
-    const [d, p, comm, recep] = await Promise.all([get(S.from, S.to), rep.compare ? get(pf, pt) : null,
-      (rep.needs || []).includes('comm') ? commissionDays(S.from, S.to) : null, (rep.needs || []).includes('recep') ? receptionBonusDays(S.from, S.to) : null]);
-    const built = rep.build({ d: { ...d, allCustomers: d.customers || [] }, p, comm: comm || [], recep: recep || [], today: todayKey(), from: S.from, to: S.to });
+    const [d, p, comm, recep, exc] = await Promise.all([get(S.from, S.to), rep.compare ? get(pf, pt) : null,
+      (rep.needs || []).includes('comm') ? commissionDays(S.from, S.to) : null, (rep.needs || []).includes('recep') ? receptionBonusDays(S.from, S.to) : null, (rep.needs || []).includes('exc') ? exceptionsReport(S.from, S.to) : null]);
+    const built = rep.build({ d: { ...d, allCustomers: d.customers || [] }, p, comm: comm || [], recep: recep || [], exc: exc || null, today: todayKey(), from: S.from, to: S.to });
     return { ...built, compareLabel: rep.compare ? `${dLbl(pf)}${pf === pt ? '' : ' – ' + dLbl(pt)}` : '' };
   }
 

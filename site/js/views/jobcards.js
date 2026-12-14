@@ -1,10 +1,10 @@
 import {
   state, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
-  customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund,
-} from '../store.js?v=202612140905';
-import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612140905';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612140905';
-import { pickService } from '../picker.js?v=202612140905';
+  customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund, reassignLine,
+} from '../store.js?v=202612140935';
+import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612140935';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612140935';
+import { pickService } from '../picker.js?v=202612140935';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -124,6 +124,21 @@ async function detail(root, id) {
     }, 'danger');
   }
 
+  function reassignDialog(l, b) {
+    const techs = state.technicians.filter(t => t.active && t.id !== l.technician_id && state.techServices.get(t.id)?.has(l.service_id) && (b.location === 'IS' || t.does_home));
+    if (!techs.length) { toast(`No other technician is set up for ${l.name}`, 'error'); return; }
+    const sel = h('select', {}, ...techs.map(t => h('option', { value: t.id }, t.name)));
+    const reason = h('input', { type: 'text', placeholder: 'Reason (required)' });
+    asPrompt(`Reassign ${l.name}`, h('div', { class: 'stack' },
+      h('p', {}, `Now: ${techName(l.technician_id)} · ${timeKey(new Date(l.start_at))}–${timeKey(new Date(l.end_at))}`),
+      field('Move to', sel), field('Reason', reason),
+      h('p', { class: 'hint' }, 'The new technician must offer this service, be working that day and be free at that time. The change is recorded in the audit log.' + (b.status === 'Completed' ? ' Commission moves with the service.' : ''))),
+    'Reassign', async () => {
+      if (!reason.value.trim()) throw new Error('Give a reason');
+      await reassignLine(l.id, sel.value, reason.value.trim()); toast('Service reassigned', 'success'); load();
+    });
+  }
+
   function addExtraDialog(b) {
     pickService({ loc: b.location, title: 'Add a service', onPick: svc => {
       const used = [...new Set(b.booking_lines.filter(l => l.status === 'active').map(l => l.technician_id))];
@@ -208,6 +223,7 @@ async function detail(root, id) {
       if (!cancelled && !l.confirmed && front && open) acts.push(btn('Confirm', 'small primary', () => act(() => confirmLine(l.id, true), 'Extra confirmed')), btn('Reject', 'small danger-ghost', () => act(() => confirmLine(l.id, false), 'Extra rejected')));
       const autoExtra = !cancelled && l.confirmed && l.kind === 'additional' && l.reported_by === 'technician' && !completed;
       if (autoExtra && front) acts.push(btn('Reject', 'small danger-ghost', async () => { if (await confirmDialog(`Reject ${l.name} added by the technician? It is removed from the job card.`, 'Reject', true)) act(() => confirmLine(l.id, false), 'Extra rejected'); }));
+      if (!cancelled && l.confirmed && front && !['Cancelled', 'No Show'].includes(b.status) && (b.status !== 'Completed' || state.profile.role === 'manager')) acts.push(btn('Reassign', 'small', () => reassignDialog(l, b)));
       if (!cancelled && l.confirmed && canCancelLine) acts.push(btn('Cancel', 'small danger-ghost', () => cancelLineDialog(l, b)));
       return h('tr', { class: `${cancelled ? 'line-cancelled' : ''}${(autoExtra || (!l.confirmed && !cancelled)) ? ' line-review' : ''}` },
         h('td', {}, `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`, h('div', { class: 'muted small' }, `${l.code}${l.combo_code ? ` · combo ${l.combo_code}` : ''}${l.kind === 'additional' ? ' · extra' : ''}`),

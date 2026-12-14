@@ -1,7 +1,7 @@
-import { state, listCustomers, updateCustomer, fetchCustomerBookings, techName } from '../store.js?v=202612140905';
-import { downloadXlsx } from '../xlsx.js?v=202612140905';
-import { h, toast, errMsg, money, debounce, openModal, statusBadge, setKids, flagBanner } from '../ui.js?v=202612140905';
-import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612140905';
+import { state, listCustomers, updateCustomer, fetchCustomerBookings, techName, mergeCustomers } from '../store.js?v=202612140935';
+import { downloadXlsx } from '../xlsx.js?v=202612140935';
+import { h, toast, errMsg, money, debounce, openModal, statusBadge, setKids, flagBanner, confirmDialog } from '../ui.js?v=202612140935';
+import { fmtDateTime, fmtDay, dateKey, phoneKey } from '../logic.js?v=202612140935';
 
 export async function mount(root) {
   const S = { all: [], term: '', sort: 'recent', filter: 'All' };
@@ -66,6 +66,24 @@ export async function mount(root) {
         : h('tr', {}, h('td', { colspan: 8, class: 'muted' }, 'No customers found.')))));
   }
 
+  // Manager only: this customer is a duplicate. Find the one to keep by mobile number; bookings move there and this record is removed.
+  function mergeDialog(c, closeParent) {
+    const digits = v => String(v || '').replace(/\D/g, '');
+    const term = h('input', { type: 'tel', placeholder: 'Mobile number of the customer to keep', inputmode: 'tel' });
+    const results = h('div', { class: 'stack' }, h('p', { class: 'hint' }, 'Type at least 4 digits.'));
+    const draw = () => {
+      const t = digits(term.value);
+      if (t.length < 4) { results.replaceChildren(h('p', { class: 'hint' }, 'Type at least 4 digits.')); return; }
+      const found = S.all.filter(x => x.id !== c.id && digits(x.phone).includes(t)).slice(0, 8);
+      results.replaceChildren(...(found.length ? found.map(k => h('button', { class: 'btn', type: 'button', style: 'text-align:left', onclick: async () => {
+        if (!await confirmDialog(`Merge ${c.name} (${c.phone}) into ${k.name} (${k.phone})? All bookings move to ${k.name}, ${c.name} is removed, and the number ${c.phone} is kept in the notes. This cannot be undone.`, 'Merge', true)) return;
+        try { const n = await mergeCustomers(k.id, c.id); toast(`Merged. ${n} booking(s) moved`, 'success'); closeM(); closeParent(); load(); } catch (e) { toast(errMsg(e), 'error'); }
+      } }, `${k.name} · ${k.phone} · ${k.stats?.visits || 0} visits`)) : [h('p', { class: 'hint' }, 'No other customer has that number.')]));
+    };
+    term.addEventListener('input', draw);
+    const closeM = openModal(`Merge ${c.name} into another customer`, h('div', { class: 'stack' }, h('p', {}, `Use this when ${c.name} is a duplicate. Pick the customer to KEEP.`), term, results), []);
+  }
+
   async function openCustomer(c) {
     const body = h('div', { class: 'stack' }, h('p', { class: 'hint' }, 'Loading history…'));
     const name = h('input', { type: 'text', value: c.name });
@@ -84,6 +102,7 @@ export async function mount(root) {
         h('label', { class: 'field' }, h('span', {}, 'Email'), email)),
       h('label', { class: 'field' }, h('span', {}, `Notes (${c.phone})`), notes),
       flagBox,
+      isManager ? h('div', {}, h('button', { class: 'btn small', type: 'button', onclick: () => mergeDialog(c, () => closeCust()) }, 'This is a duplicate: merge into another customer…')) : null,
       history);
     const openCard = id => { closeCust(); location.hash = `#/jobcards/${id}`; };
     let closeCust = () => {};

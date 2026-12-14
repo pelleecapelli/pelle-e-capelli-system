@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js?v=202612140905';
+import { CONFIG } from './config.js?v=202612140935';
 
 // Tiny DOM builder. Text is always inserted as text nodes (never innerHTML),
 // so customer names and notes can't inject markup.
@@ -112,6 +112,24 @@ export function confirmDialog(message, okLabel = 'Confirm', danger = false) {
       { label: 'Cancel', onClick: c => { answer(false); c(); } },
       { label: okLabel, class: danger ? 'danger' : 'primary', onClick: c => { answer(true); c(); } },
     ], { confirm: true, onClose: () => { if (!answered) resolve(false); } });
+  });
+}
+
+// Asks for a reason (or any short text) in a small pop-up. Resolves with the text, or null when cancelled.
+export function askDialog({ title = 'Please confirm', message = '', label = 'Reason', okLabel = 'Confirm', danger = false, required = true, value = '', type = 'text', extra = null }) {
+  return new Promise(resolve => {
+    let answered = false;
+    const input = h('input', { type, value, 'aria-label': label, step: type === 'number' ? '0.01' : null, min: type === 'number' ? '0' : null });
+    const answer = v => { answered = true; resolve(v); };
+    openModal(title, h('div', { class: 'stack' }, message ? h('p', {}, message) : null, extra, h('label', { class: 'field' }, h('span', {}, label), input)), [
+      { label: 'Cancel', onClick: c => { answer(null); c(); } },
+      { label: okLabel, class: danger ? 'danger' : 'primary', onClick: c => {
+        const v = input.value.trim();
+        if (required && !v) { toast(`${label} is required`, 'error'); input.focus(); return; }
+        answer(v); c();
+      } },
+    ], { confirm: true, onClose: () => { if (!answered) resolve(null); } });
+    setTimeout(() => input.focus(), 50);
   });
 }
 
