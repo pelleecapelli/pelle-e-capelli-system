@@ -9,6 +9,8 @@ create table if not exists public.audit_log (
   detail     jsonb not null default '{}'
 );
 create index if not exists audit_log_at_idx on public.audit_log (at desc);
+grant select on public.audit_log to authenticated;
+grant all on public.audit_log to service_role;
 alter table public.audit_log enable row level security;
 drop policy if exists "managers and owner read" on public.audit_log;
 create policy "managers and owner read" on public.audit_log for select to authenticated using (public.current_role_name() in ('manager','owner'));
