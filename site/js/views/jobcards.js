@@ -1,10 +1,10 @@
 import {
   state, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, reopenBooking, requestRefund, decideRefund, reassignLine,
-} from '../store.js?v=202612141109';
-import { h, toast, errMsg, money, confirmDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612141109';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals } from '../logic.js?v=202612141109';
-import { pickService } from '../picker.js?v=202612141109';
+} from '../store.js?v=202612141140';
+import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612141140';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612141140';
+import { pickService } from '../picker.js?v=202612141140';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -139,14 +139,27 @@ async function detail(root, id) {
     });
   }
 
+  async function rejectExtra(l) {
+    const why = await askDialog({ title: `Reject ${l.name}`, message: 'The technician will see this reason on their job summary.', label: 'Reason', okLabel: 'Reject', danger: true, required: true });
+    if (why) act(() => confirmLine(l.id, false, why), 'Extra rejected');
+  }
+  // a service that still has to be done becomes its own booking and job card
+  function bookAnother(b) {
+    const step = Number(state.settings.slot_minutes) || 15, now = minutesOf(timeKey(new Date()));
+    state.prefill = { date: todayKey(), time: minutesToTime(Math.min(Math.ceil(now / step) * step, 23 * 60 + 45)), phone: b.customers?.phone || '' };
+    location.hash = '#/booking';
+  }
+
   function addExtraDialog(b) {
     pickService({ loc: b.location, title: 'Add a service', onPick: svc => {
       const used = [...new Set(b.booking_lines.filter(l => l.status === 'active').map(l => l.technician_id))];
       const techs = state.technicians.filter(t => t.active && state.techServices.get(t.id)?.has(svc.id) && (b.location === 'IS' || t.does_home));
       const sel = h('select', {}, ...techs.map(t => h('option', { value: t.id, selected: t.id === used.find(u => techs.some(x => x.id === u)) }, t.name)));
       if (!techs.length) { toast(`No technician is set up for ${svc.name}`, 'error'); return; }
-      asPrompt(`Add ${svc.name}`, h('div', { class: 'stack' }, field('Technician who did it', sel)), 'Add service',
-        async () => { await addLine(b.id, svc.id, 1, sel.value); toast('Service added', 'success'); load(); });
+      const why = h('input', { type: 'text', placeholder: 'e.g. Technician could not add it (reason is recorded)', maxlength: 200 });
+      asPrompt(`Add ${svc.name} (manager)`, h('div', { class: 'stack' }, field('Technician who did it', sel), field('Reason (required)', why),
+        h('p', { class: 'hint' }, 'Normally the technician adds extras. This is recorded in the Audit log and shown to the technician.')), 'Add service',
+        async () => { if (!why.value.trim()) throw new Error('Give a reason'); await addLine(b.id, svc.id, 1, sel.value, why.value.trim()); toast('Service added', 'success'); load(); });
     } });
   }
 
@@ -211,8 +224,10 @@ async function detail(root, id) {
         if (b.location === 'HS') actions.push(btn('Mark service done', '', async () => { if (await confirmDialog('The technician has not marked this home service as done. Mark it done on their behalf? This is recorded in the log.', 'Mark as done')) act(() => setStatus(b.id, 'Service Done'), 'Marked as done'); }));
         actions.push(btn('Cancel', 'danger-ghost', () => cancelBookingDialog(b, 'Cancelled')), btn('No-show', 'danger-ghost', () => cancelBookingDialog(b, 'No Show')));
       } else if (b.status === 'Arrived') {
+        actions.push(btn('Edit booking (change services)', 'primary', () => { location.hash = `#/booking/${b.id}`; }));
         actions.push(btn('Undo arrived', '', () => act(() => setStatus(b.id, 'Confirmed'), 'Arrival undone')), btn('Cancel booking', 'danger-ghost', () => cancelBookingDialog(b, 'Cancelled')));
       }
+      if (['In Progress', 'Service Done', 'Completed'].includes(b.status)) actions.push(btn(`+ Book another service for ${String(b.customer_name).split(' ')[0]}`, '', () => bookAnother(b)));
     }
 
     // ---- services table ----
@@ -220,13 +235,13 @@ async function detail(root, id) {
       const cancelled = l.status === 'cancelled';
       const acts = [];
       if (!cancelled && l.confirmed && l.price_type === 'from' && !l.combo_id && front && open) acts.push(btn(l.price_confirmed ? 'Edit price' : 'Set price', l.price_confirmed ? 'small' : 'small primary', () => priceDialog(l)));
-      if (!cancelled && !l.confirmed && front && open) acts.push(btn('Confirm', 'small primary', () => act(() => confirmLine(l.id, true), 'Extra confirmed')), btn('Reject', 'small danger-ghost', () => act(() => confirmLine(l.id, false), 'Extra rejected')));
+      if (!cancelled && !l.confirmed && front && open) acts.push(btn('Confirm', 'small primary', () => act(() => confirmLine(l.id, true), 'Extra confirmed')), btn('Reject', 'small danger-ghost', () => rejectExtra(l)));
       const autoExtra = !cancelled && l.confirmed && l.kind === 'additional' && l.reported_by === 'technician' && !completed;
-      if (autoExtra && front) acts.push(btn('Reject', 'small danger-ghost', async () => { if (await confirmDialog(`Reject ${l.name} added by the technician? It is removed from the job card.`, 'Reject', true)) act(() => confirmLine(l.id, false), 'Extra rejected'); }));
+      if (autoExtra && front) acts.push(btn('Reject', 'small danger-ghost', () => rejectExtra(l)));
       if (!cancelled && l.confirmed && front && !['Cancelled', 'No Show'].includes(b.status) && (b.status !== 'Completed' || state.profile.role === 'manager')) acts.push(btn('Reassign', 'small', () => reassignDialog(l, b)));
       if (!cancelled && l.confirmed && canCancelLine) acts.push(btn('Cancel', 'small danger-ghost', () => cancelLineDialog(l, b)));
       return h('tr', { class: `${cancelled ? 'line-cancelled' : ''}${(autoExtra || (!l.confirmed && !cancelled)) ? ' line-review' : ''}` },
-        h('td', {}, `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`, h('div', { class: 'muted small' }, `${l.code}${l.combo_code ? ` · combo ${l.combo_code}` : ''}${l.kind === 'additional' ? ' · extra' : ''}`),
+        h('td', {}, `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`, h('div', { class: 'muted small' }, `${l.code}${l.combo_code ? ` · combo ${l.combo_code}` : ''}${l.kind === 'additional' ? ' · extra' : ''}`, l.added_at_arrival ? h('span', { class: 'tag-arrival' }, 'Added at arrival') : null),
           cancelled ? h('div', { class: 'small error' }, `Cancelled: ${l.cancel_reason}`) : null,
           !l.confirmed && !cancelled ? h('div', { class: 'small flag' }, 'Reported by technician — needs confirming') : null,
           autoExtra ? h('div', { class: 'small flag' }, 'Added by the technician — counted in the total, please review') : null),
@@ -236,7 +251,10 @@ async function detail(root, id) {
         h('td', { class: 'acts' }, acts));
     });
     const servicesCard = h('section', { class: 'card' },
-      h('div', { class: 'row gap spread' }, h('h3', {}, 'Services'), front && open ? btn('+ Add service', 'small', () => addExtraDialog(b)) : null),
+      h('div', { class: 'row gap spread' }, h('h3', {}, 'Services'),
+        isManager && ['In Progress', 'Service Done'].includes(b.status) ? btn('+ Add service (manager)', 'small', () => addExtraDialog(b))
+          : front && ['In Progress', 'Service Done'].includes(b.status) ? h('span', { class: 'hint' }, 'Extras are added by the technician. Confirm or reject them below.')
+          : front && b.status === 'Arrived' ? h('span', { class: 'hint' }, 'To change the services, use Edit booking.') : null),
       h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl svc-tbl' },
         h('thead', {}, h('tr', {}, ['Service', 'Technician', 'Time', 'Price', ''].map((t, i) => h('th', { class: i === 3 ? 'num' : '' }, t)))), h('tbody', {}, rows))));
 
@@ -347,7 +365,8 @@ async function detail(root, id) {
         h('p', { class: 'muted' }, `${fmtDateTime(b.start_at)} – ${timeKey(new Date(b.end_at))} · ${b.location === 'HS' ? 'Home service' : 'In salon'}${b.customers?.phone ? ` · ${b.customers.phone}` : ''}`),
         b.location === 'HS' ? h('p', {}, `🏠 ${b.addr_building}, ${b.addr_unit} · contact ${b.addr_contact || b.customers?.phone || '—'}`) : null,
         b.notes ? h('p', {}, `Note: ${b.notes}`) : null,
-        actions.length ? h('div', { class: 'job-actions' }, actions) : null),
+        actions.length ? h('div', { class: 'job-actions' }, actions) : null,
+        front && b.status === 'Arrived' ? h('p', { class: 'hint' }, 'The technician has not started yet. Changes are logged and shown to the technician when they press Start.') : null),
       servicesCard,
       ['Cancelled', 'No Show', 'Confirmed'].includes(b.status) ? null : h('div', { class: 'jc-grid' }, h('div', { class: 'stack' }, totalsCard, payCard), h('div', { class: 'stack' }, completeCard, doneCard)));
   }

@@ -1,11 +1,11 @@
 import {
   state, findCustomerByPhone, createBooking, editBooking, fetchBooking, fetchBookings, fetchDayBlocks, comboParts, worksOn, techName, salonName,
-} from '../store.js?v=202612141109';
-import { h, toast, errMsg, money, debounce, confirmDialog, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612141109';
+} from '../store.js?v=202612141140';
+import { h, toast, errMsg, money, debounce, confirmDialog, serviceOptions, setKids, openModal, priceCell, flagBanner, categoryChips, categoriesOf } from '../ui.js?v=202612141140';
 import {
   todayKey, fmtDayLong, fmtDateTime, minutesToTime, minutesOf, waNumber, toDate, dateKey, timeKey, round2,
   expandCart, assignTechnicians, suggestTimes, priceFor, layoutLanes, dayRange,
-} from '../logic.js?v=202612141109';
+} from '../logic.js?v=202612141140';
 
 // Steps 1–5: customer → where → date & time → services → submit → confirm with the client. Also edits a Confirmed booking (#/booking/<id>).
 export async function mount(root, { arg } = {}) {
@@ -95,7 +95,8 @@ export async function mount(root, { arg } = {}) {
   function updateWhen() {
     whenBtn.textContent = `📅  ${fmtDayLong(S.date)}  ·  ${S.time}   —   change`;
     if (!S.cart.length) setKids(whenNote, h('p', { class: 'hint' }, 'Add the services first, then choose the date and time.'));
-    else if (S.plan) setKids(whenNote, h('p', { class: 'ok' }, `✓ ${S.time} is free`));
+    else if (S.plan) setKids(whenNote, h('p', { class: 'ok' }, S.arrived ? `✓ The start time stays at ${S.time} (the customer is here)` : `✓ ${S.time} is free`));
+    else if (S.arrived) setKids(whenNote, h('p', { class: 'hint error' }, `${S.time} doesn't work: ${S.reason || 'no free time'}. The customer is here, so the start time cannot move. Choose another technician for the service that clashes.`));
     else setKids(whenNote, h('p', { class: 'hint error' }, `${S.time} doesn't work: ${S.reason || 'no free time'}. Click above to see the nearest free times.`));
   }
   // date & time pop-up: date, suggestions, time grid and a mini schedule of the day
@@ -339,7 +340,7 @@ export async function mount(root, { arg } = {}) {
       h('hr'),
       row('Subtotal', money(t.sub)), row(`VAT ${Math.round(state.settings.vat_rate * 100)}%`, money(t.vat)),
       h('div', { class: 'sum-row total' }, h('span', {}, 'Estimated total'), h('span', {}, money(t.total))),
-      h('p', { class: 'hint' }, 'Extra services on the day are added at the job card.'),
+      h('p', { class: 'hint' }, S.arrived ? 'Changes are logged and the technician sees them when they press Start.' : 'Services you add now are part of the booking. Extras during the visit are added by the technician.'),
       missing.length ? h('p', { class: 'hint' }, `Still needed: ${missing.join(', ')}`) : null,
       submitBtn);
     submitBtn.disabled = missing.length > 0 || S.busy;
@@ -356,6 +357,7 @@ export async function mount(root, { arg } = {}) {
         contact: contact.value.trim() || phone.value.trim(), plan: S.plan,
       };
       const b = S.editing ? await editBooking(S.editing.id, f) : await createBooking(f);
+      if (S.arrived) { toast('Services updated. The technician will see the change when they press Start.', 'success'); location.hash = `#/jobcards/${b.id}`; return; }
       showSuccess(b, S.plan);
     } catch (e) {
       toast(errMsg(e), 'error');
@@ -401,7 +403,8 @@ export async function mount(root, { arg } = {}) {
   if (arg) {
     try {
       const b = await fetchBooking(arg);
-      if (b.status !== 'Confirmed') { root.replaceChildren(h('p', { class: 'hint error' }, 'Only a Confirmed booking can be edited. Use the job card once the customer has arrived.')); return; }
+      if (!['Confirmed', 'Arrived'].includes(b.status)) { root.replaceChildren(h('p', { class: 'hint error' }, 'Services can be changed only before the technician starts. After that, the technician adds extras and reception confirms them on the job card.')); return; }
+      S.arrived = b.status === 'Arrived';
       S.editing = { id: b.id, ref: b.ref, phone: b.customers?.phone };
       S.loc = b.location; S.date = dateKey(new Date(b.start_at)); S.time = timeKey(new Date(b.start_at));
       const names = b.customer_name.split(' ');
@@ -427,6 +430,7 @@ export async function mount(root, { arg } = {}) {
   // ---- layout ----
   root.replaceChildren(
     h('h2', { class: 'view-title' }, S.editing ? `Edit booking ${S.editing.ref}` : 'New booking'),
+    S.arrived ? h('p', { class: 'hint' }, 'The customer has arrived. Changes are logged and the technician sees them when they press Start. The start time stays the same.') : null,
     h('div', { class: 'booking-grid' },
       h('div', { class: 'col' },
         h('section', { class: 'card' },
@@ -445,6 +449,8 @@ export async function mount(root, { arg } = {}) {
       h('div', { class: 'col sticky' }, summary)));
   [building, unit, contact].forEach(el => el.addEventListener('input', renderSummary));
   renderPicker(); syncLoc(); await replan();
-  if (!S.editing) phone.focus();
+  if (S.arrived) { whenBtn.disabled = true; whenBtn.title = 'The customer has arrived, so the start time cannot move'; }
+  if (pre?.phone && !S.editing) { phone.value = pre.phone; await lookupCustomer(); }   // "Book another service" from a job card
+  if (!S.editing && !pre?.phone) phone.focus();
   return { refresh: () => { if (root.contains(summary) && !S.busy) replan(); } };
 }

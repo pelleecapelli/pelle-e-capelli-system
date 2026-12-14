@@ -583,3 +583,8 @@ h2.view-title, .kpi strong, .tips-big, .login-card h1, .brand { font-family: Geo
 /* roster: collapsible groups */
 .rs-sec .rs-tog { font: inherit; font-weight: 700; background: none; border: 0; padding: .3rem 0; cursor: pointer; color: inherit; display: inline-flex; align-items: center; gap: .3rem; letter-spacing: inherit; text-transform: inherit; }
 .rs-sec .rs-chev { display: inline-block; width: 1rem; } .rs-sec .rs-sum { text-align: center; font-size: .75rem; color: var(--muted); font-weight: 600; text-transform: none; }
+
+/* services changed at arrival / start window */
+.tag-arrival { display: inline-block; margin-left: .5rem; background: #fff1cf; color: #8a5a00; border-radius: 999px; padding: .08rem .55rem; font-size: .72rem; font-weight: 700; }
+.arrival-note { background: #fff1cf; color: #7a4f00; border-radius: 8px; padding: .5rem .7rem; font-size: .85rem; font-weight: 600; margin: .3rem 0; }
+.start-list { background: var(--bg); border-radius: 8px; padding: .6rem .8rem; display: grid; gap: .35rem; }
