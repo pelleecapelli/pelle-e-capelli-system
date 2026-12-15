@@ -102,6 +102,8 @@ Run in this order in Supabase → SQL Editor, before reloading the site: `patch_
 
 **Patch 28:** the final price of a "from" service may now be below its starting price (technician proposal and reception price box). Any change from the starting price needs a reason, and it is recorded in the job card log. Note this is outside the 10% discount rule, so watch the log. Run Patch 28 after Patch 27.
 
+**Patch 29:** an extra service can be added only while the technician's part is still running (after she presses Service done, or once the card is Service Done, it must be a new booking with "+ Book another service", so her next customer is not affected). Applies to technicians and managers. Run Patch 29 after Patch 28.
+
 **Database version (Patch 23):** Setup, Salon settings shows the database patch level. Managers see a red banner when the website needs a newer patch than the database has. Every future patch adds a row to `patch_log` at its end. Patches 13 to 22 are recorded as one starting-point row because their dates were not tracked.
 
 **VAT %:** the field in Setup is locked. Press Change and confirm to unlock it (only when the government changes the rate). **Price changes above 30%:** saving a service or combo whose price moves by more than 30% asks for a second look. **Staff screen:** logins unused for 30+ days (or never signed in) are flagged; switch off a leaver's login the same day.

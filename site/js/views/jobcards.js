@@ -1,10 +1,10 @@
 import {
   state, lineAbsent, frontMarkTechDone, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, addInvoice, reopenBooking, requestRefund, decideRefund, reassignLine,
-} from '../store.js?v=202612160043';
-import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612160043';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612160043';
-import { pickService } from '../picker.js?v=202612160043';
+} from '../store.js?v=202612160050';
+import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612160050';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612160050';
+import { pickService } from '../picker.js?v=202612160050';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -289,8 +289,8 @@ async function detail(root, id) {
       }))) : null;
     const servicesCard = h('section', { class: 'card' },
       h('div', { class: 'row gap spread' }, h('h3', {}, 'Services'),
-        isManager && ['In Progress', 'Service Done'].includes(b.status) ? btn('+ Add service (manager)', 'small', () => addExtraDialog(b))
-          : front && ['In Progress', 'Service Done'].includes(b.status) ? h('span', { class: 'hint' }, 'Extras are added by the technician. Confirm or reject them below.')
+        isManager && b.status === 'In Progress' ? btn('+ Add service (manager)', 'small', () => addExtraDialog(b))
+          : front && b.status === 'In Progress' ? h('span', { class: 'hint' }, 'Extras are added by the technician. Confirm or reject them below.')
           : front && b.status === 'Arrived' ? h('span', { class: 'hint' }, 'To change the services, use Edit booking.') : null),
       h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl svc-tbl' },
         h('thead', {}, h('tr', {}, ['Service', 'Technician', 'Time', 'Price', ''].map((t, i) => h('th', { class: i === 3 ? 'num' : '' }, t)))), h('tbody', {}, rows))));

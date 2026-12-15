@@ -1,7 +1,7 @@
-import { state, fetchBookings, setStatus, techName, addLine, proposePrice, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612160043';
-import { pickService } from '../picker.js?v=202612160043';
-import { h, toast, errMsg, openModal, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612160043';
-import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612160043';
+import { state, fetchBookings, setStatus, techName, addLine, proposePrice, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612160050';
+import { pickService } from '../picker.js?v=202612160050';
+import { h, toast, errMsg, openModal, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612160050';
+import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612160050';
 
 // Start: the technician sees the services (including any changed at arrival) and presses Start to acknowledge them
 function startDialog(b, mine) {
@@ -193,10 +193,10 @@ async function summary(root, id) {
           h('div', {}, n.body), h('div', { class: 'muted small' }, `${n.author_name} · ${fmtDateTime(n.created_at)} · ${n.resolved_at ? 'Seen by reception' : 'Sent, not seen yet'}`))))) : null,
       h('div', { class: 'sum-actions' },
         ready ? h('button', { class: 'btn primary', onclick: async () => { if (await startDialog(b, lines.filter(l => l.mine))) act(() => setStatus(b.id, 'In Progress'), 'Started'); } }, 'Start') : null,
-        ['In Progress', 'Service Done'].includes(b.status) ? h('button', { class: 'btn primary', onclick: () => pickService({ loc: b.location, title: 'Add an extra service you did', filter: sv => state.techServices.get(me)?.has(sv.id),
+        b.status === 'In Progress' && myStarted && !myDone ? h('button', { class: 'btn primary', onclick: () => pickService({ loc: b.location, title: 'Add an extra service you did', filter: sv => state.techServices.get(me)?.has(sv.id),
           onPick: async sv => { try { await addLine(b.id, sv.id, 1, me); toast(`${sv.name} added. Reception will confirm it`, 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); } } }) }, '+ Add an extra service you did') : null,
         b.status === 'In Progress' && myStarted && !myDone ? h('button', { class: 'btn primary', onclick: () => finishDialog(b, load, lines) }, 'Service done') : null),
-      ['In Progress', 'Service Done'].includes(b.status) ? h('p', { class: 'hint' }, 'Reception confirms an extra before it counts. You can add extras until reception completes the card.') : null);
+      b.status === 'In Progress' && myStarted && !myDone ? h('p', { class: 'hint' }, 'Reception confirms an extra before it counts. Add extras before you press Service done. After that, ask reception to book it as a new booking.') : null);
   }
   root.replaceChildren(h('div', { class: 'row gap' }, back), box);
   await load();

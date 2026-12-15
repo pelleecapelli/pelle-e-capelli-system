@@ -1,10 +1,10 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
-  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin, backupMessage, BACKUP_ASK, BACKUP_CANCELLED, applyLogo, deleteService, setServiceActive, runBackup, lastBackup, dbPatchLevel, fetchPatchLog, REQUIRED_PATCH } from '../store.js?v=202612160043';
-import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612160043';
-import { WEEKDAYS, todayKey, bigPriceChanges } from '../logic.js?v=202612160043';
-import { downloadSheet, readXlsx } from '../xlsx.js?v=202612160043';
-import { parseServiceRows, SVC_COLS } from '../svcimport.js?v=202612160043';
+  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin, backupMessage, BACKUP_ASK, BACKUP_CANCELLED, applyLogo, deleteService, setServiceActive, runBackup, lastBackup, dbPatchLevel, fetchPatchLog, REQUIRED_PATCH } from '../store.js?v=202612160050';
+import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612160050';
+import { WEEKDAYS, todayKey, bigPriceChanges } from '../logic.js?v=202612160050';
+import { downloadSheet, readXlsx } from '../xlsx.js?v=202612160050';
+import { parseServiceRows, SVC_COLS } from '../svcimport.js?v=202612160050';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));
