@@ -1,7 +1,7 @@
-import { state, fetchBookings, setStatus, techName, addLine, proposePrice, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612152316';
-import { pickService } from '../picker.js?v=202612152316';
-import { h, toast, errMsg, openModal, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612152316';
-import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612152316';
+import { state, fetchBookings, setStatus, techName, addLine, proposePrice, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612152326';
+import { pickService } from '../picker.js?v=202612152326';
+import { h, toast, errMsg, openModal, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612152326';
+import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612152326';
 
 // Start: the technician sees the services (including any changed at arrival) and presses Start to acknowledge them
 function startDialog(b, mine) {
@@ -69,9 +69,10 @@ function proposalDialog(l, onDone) {
 export async function mount(root, { arg } = {}) {
   if ((arg || '').startsWith('job-')) return summary(root, arg.slice(4));
   const me = state.profile.technician_id;
-  const S = { date: /^\d{4}-\d{2}-\d{2}$/.test(arg || '') ? arg : todayKey(), list: [] };
+  const S = { filter: 'focus', date: /^\d{4}-\d{2}-\d{2}$/.test(arg || '') ? arg : todayKey(), list: [] };
   const box = h('div', { class: 'stack' });
-  const dateLabel = h('strong', {});
+  const dateLabel = h('small', {});
+  const chipBox = h('div', { class: 'fchips' });
   async function load() {
     try {
       const [from, to] = dayRange(S.date);
@@ -83,34 +84,45 @@ export async function mount(root, { arg } = {}) {
 
   function draw() {
     dateLabel.textContent = fmtDay(S.date, { weekday: 'long', day: 'numeric', month: 'long' });
-    const cards = S.list.map(b => {
+    const info = S.list.map(b => {
       const mine = (b.booking_lines || []).filter(l => l.technician_id === me && l.status === 'active');
       if (!mine.length) return null;   // nothing of this booking is left for this technician
       const started = mine.filter(l => l.tech_started_at).map(l => +new Date(l.tech_started_at)), myDone = mine.every(l => l.tech_done_at);
       const ready = (b.location === 'IS' && b.status === 'Arrived') || (b.location === 'HS' && b.status === 'Confirmed') || (b.status === 'In Progress' && !started.length);
-      return h('div', { class: `card job st-${b.status.toLowerCase().replace(/\s+/g, '-')}` },
-        h('div', { class: 'row gap spread' }, h('strong', {}, `${timeKey(new Date(Math.min(...mine.map(l => +new Date(l.start_at)))))} · ${b.customer_name}`), statusBadge(b.status)),
-        h('div', {}, mine.map(l => l.name).join(', ')),
-        b.location === 'HS' ? h('div', { class: 'muted' }, `🏠 ${b.addr_building}, ${b.addr_unit} · contact ${b.addr_contact || ''}`) : null,
-        ...mine.filter(l => l.kind === 'additional').map(l => h('div', { class: 'muted small' }, `Extra: ${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''} — ${l.confirmed ? 'confirmed by reception' : 'waiting for reception'}`)),
-        b.arrival_change && ['Confirmed', 'Arrived'].includes(b.status) ? h('div', { class: 'arrival-note' }, arrivalText(b.arrival_change)) : null,
-        b.status === 'Confirmed' && b.location === 'IS' ? h('p', { class: 'hint' }, 'Waiting for reception to mark the customer as arrived.') : null,
-        started.length && ['In Progress', 'Service Done'].includes(b.status) ? h('div', { class: 'prog-row' }, h('span', {}, 'You'),
-          myDone ? h('span', { class: 'prog-ok' }, `✓ Done ${timeKey(new Date(Math.max(...mine.map(l => +new Date(l.tech_done_at)))))}${b.status === 'In Progress' ? ' · waiting for the others' : ''}`)
-                 : h('span', { class: 'prog-wk' }, `Working · started ${timeKey(new Date(Math.min(...started)))}`)) : null,
-        h('div', { class: 'job-actions' },
-          h('a', { class: 'btn', href: `#/myday/job-${b.id}` }, 'Job summary'),
+      const working = b.status === 'In Progress' && started.length && !myDone;
+      const done = myDone || ['Service Done', 'Completed'].includes(b.status);
+      const group = done ? 'done' : (ready || working || b.status === 'Arrived') ? 'focus' : 'later';
+      return { b, mine, started, myDone, ready, working, group };
+    }).filter(Boolean);
+    const count = g => info.filter(x => g === 'all' || x.group === g).length;
+    chipBox.replaceChildren(...[['focus', 'Focus'], ['later', 'Later'], ['done', 'Done'], ['all', 'All']].map(([k, label]) =>
+      h('button', { class: `fchip${S.filter === k ? ' on' : ''}`, onclick: () => { S.filter = k; draw(); } }, label, h('b', {}, String(count(k))))));
+    const cards = info.filter(x => S.filter === 'all' || x.group === S.filter).map(({ b, mine, started, myDone, ready, working }) => {
+      const first = mine[0].name, svc = mine.length > 1 ? `${first} +${mine.length - 1}` : first;
+      const chips = [];
+      if (working) chips.push(['amb', `Working · since ${timeKey(new Date(Math.min(...started)))}`]);
+      if (myDone) chips.push(['grn', '✓ You are done'], ...(b.status === 'In Progress' ? [['', 'Waiting for the others']] : []));
+      if (mine.some(l => l.kind === 'additional' && !l.confirmed)) chips.push(['blu', 'Extra waiting']);
+      if (b.location === 'HS') chips.push(['blu', '🏠 Home visit']);
+      if (b.status === 'Confirmed' && b.location === 'IS') chips.push(['', 'Not arrived yet']);
+      if (b.arrival_change && ['Confirmed', 'Arrived'].includes(b.status)) chips.push(['amb', 'Updated']);
+      return h('div', { class: `card job2 st-${b.status.toLowerCase().replace(/\s+/g, '-')}` },
+        h('div', { class: 'j2-top' }, h('strong', {}, timeKey(new Date(Math.min(...mine.map(l => +new Date(l.start_at)))))), h('span', { class: 'j2-name' }, b.customer_name), statusBadge(b.status)),
+        h('div', { class: 'j2-svc' }, svc),
+        chips.length ? h('div', { class: 'j2-chips' }, chips.map(([c, t]) => h('span', { class: `chip ${c}` }, t))) : null,
+        h('div', { class: 'j2-act' },
           ready ? h('button', { class: 'btn primary', onclick: async () => {
             if (await startDialog(b, mine)) act(() => setStatus(b.id, 'In Progress'), 'Started');
-          } }, 'Start') : null,
-          null),
-        b.status === 'In Progress' && started.length && !myDone ? h('p', { class: 'hint' }, 'When you finish, open the Job summary, go through it with the customer and press Service done there.') : null);
-    }).filter(Boolean);
-    box.replaceChildren(...(cards.length ? cards : [h('p', { class: 'hint' }, 'Nothing booked for you on this day.')]));
+          } }, 'Start') : working ? h('a', { class: 'btn primary', href: `#/myday/job-${b.id}` }, 'Open to finish') : null,
+          ready ? h('a', { class: 'j2-more', href: `#/myday/job-${b.id}` }, 'Job summary ›') : working ? null : h('a', { class: 'btn', href: `#/myday/job-${b.id}` }, 'Job summary')));
+    });
+    const empties = { focus: 'Nothing needs you right now.', later: 'No later bookings.', done: 'Nothing finished yet.', all: 'Nothing booked for you on this day.' };
+    box.replaceChildren(...(cards.length ? cards : [h('p', { class: 'hint' }, empties[S.filter])]));
   }
   const go = n => { S.date = addDays(S.date, n); load(); };
   root.replaceChildren(h('h2', { class: 'view-title' }, `My day · ${techName(me)}`),
-    h('div', { class: 'row gap' }, h('button', { class: 'btn', onclick: () => go(-1) }, '‹'), h('button', { class: 'btn', onclick: () => { S.date = todayKey(); load(); } }, 'Today'), h('button', { class: 'btn', onclick: () => go(1) }, '›'), dateLabel), box);
+    h('div', { class: 'datebar' }, h('button', { class: 'nb', 'aria-label': 'Previous day', onclick: () => go(-1) }, '‹'),
+      h('button', { class: 'dl', onclick: () => { S.date = todayKey(); load(); } }, h('strong', {}, 'Today'), dateLabel), h('button', { class: 'nb', 'aria-label': 'Next day', onclick: () => go(1) }, '›')), chipBox, box);
   await load();
   return { refresh: load };
 }
