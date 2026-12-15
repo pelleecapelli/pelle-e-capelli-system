@@ -1,5 +1,5 @@
 // Pure scheduling / money logic — no DOM, no network, so it can be unit-tested.
-import { CONFIG } from './config.js?v=202612160025';
+import { CONFIG } from './config.js?v=202612160040';
 
 const pad = n => String(n).padStart(2, '0');
 export const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -160,6 +160,17 @@ export function expandCart(cart, loc, startMs) {
 }
 
 // busy: [{technician_id, s, e}] already-blocked ranges (ms). pads: {before, after} per booking for each technician.
+
+// Say exactly why a chosen technician cannot take a service (so the cause is never guessed)
+export function cannotReason(t, l, { techServices, works, date, loc }) {
+  if (!t) return 'That technician is no longer available';
+  if (!t.active) return `${t.name} is inactive (Setup, Technicians)`;
+  if (!techServices.get(t.id)?.has(l.service.id)) return `${t.name} is not set up for ${l.name} (Setup, Technicians, Services they can do)`;
+  if (!works(t.id, date)) return `${t.name} is not working on that day (day off or absence on the Roster)`;
+  if (loc === 'HS' && !t.does_home) return `${t.name} does not do home service`;
+  return `${t.name} cannot do ${l.name} then`;
+}
+
 // Returns {ok, lines (with techId filled), reason}
 export function assignTechnicians(lines, ctx) {
   const { technicians, techServices, busy, loc, travel = 0, buffer = 0, date, works } = ctx;
@@ -183,7 +194,7 @@ export function assignTechnicians(lines, ctx) {
     };
     if (l.techId) {
       const t = technicians.find(x => x.id === l.techId);
-      if (!t || !can(t)) return { ok: false, lines: out, reason: `${t?.name || 'Technician'} cannot do ${l.name} then` };
+      if (!t || !can(t)) return { ok: false, lines: out, reason: cannotReason(t, l, ctx) };
       if (!tryTech(t.id)) return { ok: false, lines: out, reason: `${t.name} is busy then` };
       l.auto = false;
     } else {

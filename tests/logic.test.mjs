@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   toDate, dateKey, timeKey, addDays, weekdayOf, startOfWeek, dayRange, generateSlots,
   qualifiedTechs, pickTechnician, computeTotals, totalDuration, layoutLanes, phoneKey, waNumber, invoiceKey, invoiceProblem, bigPriceChanges,
+  cannotReason,
 } from '../site/js/logic.js';
 
 let n = 0;
@@ -189,5 +190,13 @@ t('price changes above 30% are flagged', () => {
   assert.equal(bigPriceChanges({ price_is: 100 }, { price_is: 69 }).length, 1);       // down by 31%
   assert.equal(bigPriceChanges({ price_is: null }, { price_is: 500 }).length, 0);     // newly offered
   assert.equal(bigPriceChanges({ price_is: 100 }, { price_is: null }).length, 0);     // no longer offered
+});
+t('why a technician cannot take a service is named', () => {
+  const sv = { id: 's1' }, l = { service: sv, name: 'Hair colour' }, skills = new Map([['t1', new Set(['s1'])], ['t2', new Set()]]);
+  const c = (t, extra = {}) => cannotReason(t, l, { techServices: skills, works: () => true, date: '2027-01-04', loc: 'IS', ...extra });
+  assert.match(c({ id: 't2', name: 'Joy', active: true }), /Joy is not set up for Hair colour/);
+  assert.match(c({ id: 't1', name: 'Joy', active: false }), /inactive/);
+  assert.match(c({ id: 't1', name: 'Joy', active: true }, { works: () => false }), /not working on that day/);
+  assert.match(c({ id: 't1', name: 'Joy', active: true, does_home: false }, { loc: 'HS' }), /home service/);
 });
 console.log(`\n${n} tests passed`);
