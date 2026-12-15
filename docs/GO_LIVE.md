@@ -98,6 +98,8 @@ Run in this order in Supabase → SQL Editor, before reloading the site: `patch_
 
 **Patch 26:** a service that a technician has already started cannot be moved to another technician while the job is running (an unstarted service still can). Run Patch 26 after Patch 25. The Job cards list now shows who is done and who is still working on multi-technician cards, and the technician Job summary refreshes itself every 20 seconds.
 
+**Patch 27:** a rejected (cancelled) extra service no longer blocks completing the job card ("Confirm or reject the extra services…" appeared even after the extra was rejected). Run Patch 27 after Patch 26.
+
 **Database version (Patch 23):** Setup, Salon settings shows the database patch level. Managers see a red banner when the website needs a newer patch than the database has. Every future patch adds a row to `patch_log` at its end. Patches 13 to 22 are recorded as one starting-point row because their dates were not tracked.
 
 **VAT %:** the field in Setup is locked. Press Change and confirm to unlock it (only when the government changes the rate). **Price changes above 30%:** saving a service or combo whose price moves by more than 30% asks for a second look. **Staff screen:** logins unused for 30+ days (or never signed in) are flagged; switch off a leaver's login the same day.
