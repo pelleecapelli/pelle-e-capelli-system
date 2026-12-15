@@ -1,7 +1,7 @@
-import { state, fetchBookings, setStatus, techName, addLine, proposePrice, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612160040';
-import { pickService } from '../picker.js?v=202612160040';
-import { h, toast, errMsg, openModal, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612160040';
-import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612160040';
+import { state, fetchBookings, setStatus, techName, addLine, proposePrice, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612160043';
+import { pickService } from '../picker.js?v=202612160043';
+import { h, toast, errMsg, openModal, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612160043';
+import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612160043';
 
 // Start: the technician sees the services (including any changed at arrival) and presses Start to acknowledge them
 function startDialog(b, mine) {
@@ -24,12 +24,12 @@ function finishDialog(b, onDone, sumLines) {
   // "from" services: the technician proposes the final price, reception confirms it
   const me = state.profile.technician_id;
   const fromLines = (sumLines ? sumLines.filter(l => l.mine).map(l => ({ ...l, technician_id: me })) : (b.booking_lines || [])).filter(l => l.technician_id === me && l.status === 'active' && l.price_type === 'from' && !l.combo_id && l.price_confirmed === false);
-  const fields = fromLines.map(l => ({ l, price: h('input', { type: 'number', inputmode: 'decimal', min: l.list_price, step: '0.01', value: l.proposed_price ?? l.list_price, 'aria-label': `Final price of ${l.name}` }),
-    why: h('input', { type: 'text', maxlength: 80, placeholder: 'Reason (needed if higher than the starting price)', value: l.proposed_reason || '' }) }));
+  const fields = fromLines.map(l => ({ l, price: h('input', { type: 'number', inputmode: 'decimal', min: '0.01', step: '0.01', value: l.proposed_price ?? l.list_price, 'aria-label': `Final price of ${l.name}` }),
+    why: h('input', { type: 'text', maxlength: 80, placeholder: 'Reason (needed if the price changes)', value: l.proposed_reason || '' }) }));
   const priceBox = fields.length ? h('div', { class: 'price-prop' }, h('strong', {}, 'Final price'),
     ...fields.map(f => h('div', { class: 'price-prop-row' }, h('div', { class: 'muted small' }, `${f.l.name}${f.l.qty > 1 ? ` ×${f.l.qty} (per unit)` : ''} · starting price ${money(f.l.list_price)}`),
       h('div', { class: 'row gap' }, h('span', {}, 'AED'), f.price), f.why)),
-    h('p', { class: 'hint' }, 'Reception confirms the final price. It cannot be below the starting price. A higher price needs a reason.')) : null;
+    h('p', { class: 'hint' }, 'Reception confirms the final price. The price can be higher or lower than the starting price. Any change needs a reason.')) : null;
   openModal('Service done', h('div', { class: 'stack' },
     h('p', {}, h('strong', {}, b.customer_name)),
     priceBox,
@@ -39,7 +39,8 @@ function finishDialog(b, onDone, sumLines) {
       try {
         for (const f of fields) {
           const v = Number(f.price.value);
-          if (!(v >= Number(f.l.list_price))) throw new Error(`The final price of ${f.l.name} cannot be below ${money(f.l.list_price)}`);
+          if (!(v > 0)) throw new Error(`Enter the final price of ${f.l.name}`);
+          if (v !== Number(f.l.list_price) && !f.why.value.trim()) throw new Error(`Give a reason for the price change of ${f.l.name}`);
           if (v !== Number(f.l.proposed_price ?? f.l.list_price) || f.why.value.trim() !== (f.l.proposed_reason || '')) await proposePrice(f.l.id, v, f.why.value.trim());
         }
         if (note.value.trim()) await addBookingNote(b.id, note.value.trim());
@@ -51,15 +52,16 @@ function finishDialog(b, onDone, sumLines) {
 
 // the technician proposes (or edits) the final price of one "from" service
 function proposalDialog(l, onDone) {
-  const price = h('input', { type: 'number', inputmode: 'decimal', min: l.list_price, step: '0.01', value: l.proposed_price ?? l.list_price });
-  const why = h('input', { type: 'text', maxlength: 80, placeholder: 'Reason (needed if higher than the starting price)', value: l.proposed_reason || '' });
+  const price = h('input', { type: 'number', inputmode: 'decimal', min: '0.01', step: '0.01', value: l.proposed_price ?? l.list_price });
+  const why = h('input', { type: 'text', maxlength: 80, placeholder: 'Reason (needed if the price changes)', value: l.proposed_reason || '' });
   openModal(`Final price: ${l.name}`, h('div', { class: 'stack' },
-    h('p', { class: 'muted' }, `Starting price ${money(l.list_price)}${l.qty > 1 ? ' (per unit)' : ''}. Reception confirms the final price. It cannot be below the starting price.`),
+    h('p', { class: 'muted' }, `Starting price ${money(l.list_price)}${l.qty > 1 ? ' (per unit)' : ''}. Reception confirms the final price. It can be higher or lower. Any change needs a reason.`),
     h('label', { class: 'field' }, h('span', {}, 'Final price (AED)'), price), h('label', { class: 'field' }, h('span', {}, 'Reason'), why)),
     [{ label: 'Save proposal', class: 'primary', onClick: async close => {
       try {
         const v = Number(price.value);
-        if (!(v >= Number(l.list_price))) throw new Error(`The final price cannot be below ${money(l.list_price)}`);
+        if (!(v > 0)) throw new Error('Enter the final price');
+        if (v !== Number(l.list_price) && !why.value.trim()) throw new Error('Give a reason for the price change');
         await proposePrice(l.id, v, why.value.trim()); toast('Proposal sent to reception', 'success'); close(); onDone();
       } catch (e) { toast(errMsg(e), 'error'); }
     } }]);
@@ -183,7 +185,7 @@ async function summary(root, id) {
         h('div', { class: 'note-list' }, rejected.map(r => h('div', { class: 'note-item' }, h('strong', {}, r.name), h('div', { class: 'muted small' }, `Rejected: ${r.reason || 'no reason given'}`))))) : null,
       h('section', { class: 'card sum-card' }, h('h3', {}, 'Cost'),
         h('div', { class: 'sum-row total' }, h('span', {}, 'Services total'), h('span', {}, money(t.subtotal))),
-        pendingAmt !== 0 ? h('div', { class: 'sum-row pending' }, h('span', {}, 'Waiting for reception'), h('span', {}, `+ ${money(pendingAmt)}`)) : null,
+        pendingAmt !== 0 ? h('div', { class: 'sum-row pending' }, h('span', {}, 'Waiting for reception'), h('span', {}, `${pendingAmt > 0 ? "+" : "−"} ${money(Math.abs(pendingAmt))}`)) : null,
         pendingAmt !== 0 ? h('div', { class: 'sum-row pending newtotal' }, h('span', {}, 'New total (if reception confirms)'), h('span', {}, money(Number(t.subtotal) + pendingAmt))) : null,
         pending || unpriced ? h('p', { class: 'hint' }, 'The total can still change: some services are waiting for reception to confirm them or set the final price.') : null),
       notes.length ? h('section', { class: 'card sum-card' }, h('h3', {}, 'Notes to reception'),

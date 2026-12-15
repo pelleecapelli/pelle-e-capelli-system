@@ -1,10 +1,10 @@
 import {
   state, lineAbsent, frontMarkTechDone, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, addInvoice, reopenBooking, requestRefund, decideRefund, reassignLine,
-} from '../store.js?v=202612160040';
-import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612160040';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612160040';
-import { pickService } from '../picker.js?v=202612160040';
+} from '../store.js?v=202612160043';
+import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612160043';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612160043';
+import { pickService } from '../picker.js?v=202612160043';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -100,14 +100,15 @@ async function detail(root, id) {
 
   function priceDialog(l) {
     const qty = l.qty > 1 ? ` (per unit, ×${l.qty})` : '';
-    const price = h('input', { type: 'number', min: l.list_price, step: '0.01', value: !l.price_confirmed && l.proposed_price != null ? l.proposed_price : l.price });
-    const reason = h('input', { type: 'text', maxlength: 80, placeholder: 'Reason, e.g. longer hair (needed if above the starting price)', value: l.price_reason || (!l.price_confirmed ? l.proposed_reason || '' : '') });
+    const price = h('input', { type: 'number', min: '0.01', step: '0.01', value: !l.price_confirmed && l.proposed_price != null ? l.proposed_price : l.price });
+    const reason = h('input', { type: 'text', maxlength: 80, placeholder: 'Reason, e.g. longer hair (needed if the price changes)', value: l.price_reason || (!l.price_confirmed ? l.proposed_reason || '' : '') });
     asPrompt(`Final price — ${l.name}`, h('div', { class: 'stack' },
-      h('p', { class: 'muted' }, `Starting price ${money(l.list_price)}${qty}. The final price cannot be lower. Leave it as it is if the customer pays the starting price.`),
+      h('p', { class: 'muted' }, `Starting price ${money(l.list_price)}${qty}. The final price can be higher or lower; any change needs a reason. Leave it as it is if the customer pays the starting price.`),
       h('label', {}, 'Final price (AED)', price), h('label', {}, 'Reason', reason)),
       'Save price', async () => {
         const v = Number(price.value);
-        if (!(v >= Number(l.list_price))) throw new Error(`The final price cannot be below ${money(l.list_price)}`);
+        if (!(v > 0)) throw new Error('Enter the final price');
+        if (v !== Number(l.list_price) && !reason.value.trim()) throw new Error('Give a reason for the price change');
         await setLinePrice(l.id, v, reason.value);
         toast('Price saved', 'success'); load();
       });
