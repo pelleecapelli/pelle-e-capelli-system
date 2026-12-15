@@ -1,10 +1,10 @@
 import {
-  state, lineAbsent, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
+  state, lineAbsent, frontMarkTechDone, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, addInvoice, reopenBooking, requestRefund, decideRefund, reassignLine,
-} from '../store.js?v=202612141718';
-import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612141718';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612141718';
-import { pickService } from '../picker.js?v=202612141718';
+} from '../store.js?v=202612152316';
+import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612152316';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612152316';
+import { pickService } from '../picker.js?v=202612152316';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -267,6 +267,21 @@ async function detail(root, id) {
           l.price_type === 'from' && !cancelled ? h('div', { class: l.price_confirmed ? 'muted small' : 'small flag' }, l.price_confirmed ? `from ${money(l.list_price)}${l.price_reason ? ` · ${l.price_reason}` : ''}` : `from ${money(l.list_price)} · final price not set`) : null),
         h('td', { class: 'acts' }, acts));
     });
+    // progress by technician (only when someone has started and more than one technician works on the card)
+    const byTech = new Map();
+    for (const l of lines.filter(x => x.status === 'active')) { const a = byTech.get(l.technician_id) || []; a.push(l); byTech.set(l.technician_id, a); }
+    const progressCard = ['In Progress', 'Service Done'].includes(b.status) && byTech.size > 0 ? h('section', { class: 'card' },
+      h('h3', {}, byTech.size > 1 ? 'Progress by technician' : 'Technician'),
+      h('div', { class: 'prog' }, [...byTech.entries()].map(([tid, ls]) => {
+        const started = ls.filter(l => l.tech_started_at).map(l => +new Date(l.tech_started_at)), done = ls.every(l => l.tech_done_at);
+        return h('div', { class: 'prog-row' }, h('span', {}, h('strong', {}, techName(tid)), ` · ${ls.map(l => l.name).join(', ')}`),
+          h('span', { class: 'row gap', style: 'align-items:center' },
+            done ? h('span', { class: 'prog-ok' }, `✓ Done ${timeKey(new Date(Math.max(...ls.map(l => +new Date(l.tech_done_at)))))}`)
+              : h('span', { class: 'prog-wk' }, started.length ? `Working · started ${timeKey(new Date(Math.min(...started)))}` : 'Not started'),
+            front && b.status === 'In Progress' && !done ? btn(`Mark ${techName(tid)}'s part done`, 'small', async () => {
+              if (await confirmDialog(`${techName(tid)} has not marked their part as done. Mark it done on their behalf? This is recorded in the log.`, 'Mark as done')) act(() => frontMarkTechDone(b.id, tid), 'Marked as done');
+            }) : null));
+      }))) : null;
     const servicesCard = h('section', { class: 'card' },
       h('div', { class: 'row gap spread' }, h('h3', {}, 'Services'),
         isManager && ['In Progress', 'Service Done'].includes(b.status) ? btn('+ Add service (manager)', 'small', () => addExtraDialog(b))
@@ -303,7 +318,7 @@ async function detail(root, id) {
     if (front && open) {
       const done = b.status === 'Service Done';
       const checks = [
-        [done, b.status === 'Service Done' ? 'Service marked as done' : `The technician has not marked the service as done (now: ${b.status})`],
+        [done, b.status === 'Service Done' ? 'Service marked as done' : (() => { const w = [...new Set(lines.filter(l => l.status === 'active' && !l.tech_done_at).map(l => techName(l.technician_id)))]; return w.length ? `Still working: ${w.join(', ')}` : `The technician has not marked the service as done (now: ${b.status})`; })()],
         [!unpriced.length, unpriced.length ? `Set the final price of: ${unpriced.map(l => l.name).join(', ')}` : 'Final prices set'],
         [!unconfirmed.length, unconfirmed.length ? `${unconfirmed.length} extra service(s) to confirm` : 'Extra services confirmed'],
         [dStatus !== 'pending', dStatus === 'pending' ? 'Discount waiting for manager approval' : 'Discount settled'],
@@ -406,6 +421,7 @@ async function detail(root, id) {
         b.notes ? h('p', {}, `Note: ${b.notes}`) : null,
         actions.length ? h('div', { class: 'job-actions' }, actions) : null,
         front && b.status === 'Arrived' ? h('p', { class: 'hint' }, 'The technician has not started yet. Changes are logged and shown to the technician when they press Start.') : null),
+      progressCard,
       servicesCard,
       ['Cancelled', 'No Show', 'Confirmed'].includes(b.status) ? null : h('div', { class: 'jc-grid' }, h('div', { class: 'stack' }, totalsCard, payCard), h('div', { class: 'stack' }, completeCard, doneCard)));
   }

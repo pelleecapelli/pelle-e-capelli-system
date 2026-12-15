@@ -7,7 +7,7 @@ audit_staff(p_user uuid, p_action text, p_detail jsonb) | - | - | - | Y | -
 backup_data() | - | - | - | Y | -
 booking_customer_flag(p_booking uuid) | - | Y | Y | Y | Y
 booking_notes_for(p_booking uuid) | - | Y | Y | Y | Y
-booking_totals(p_id uuid) | - | Y | Y | Y | Y
+booking_totals(p_id uuid) | - | - | - | - | -
 cancel_line(p_line uuid, p_reason text, p_whole boolean) | - | - | Y | Y | -
 close_day(p_day date, p_note text, p_counted numeric, p_cash_reason text) | - | - | Y | Y | -
 commission_days(p_from date, p_to date) | - | Y | Y | Y | Y
@@ -25,6 +25,7 @@ decide_discount(p_booking uuid, p_approve boolean, p_note text) | - | - | - | Y 
 decide_refund(p_refund uuid, p_approve boolean, p_note text) | - | - | - | Y | -
 edit_booking(p_id uuid, p_start timestamp with time zone, p_location text, p_area uuid, p_building text, p_unit text, p_contact text, p_notes text, p_items jsonb) | - | - | Y | Y | -
 exceptions_report(p_from date, p_to date) | - | - | - | Y | Y
+front_mark_tech_done(p_booking uuid, p_tech uuid, p_reason text) | - | - | Y | Y | -
 is_front_desk() | - | Y | Y | Y | Y
 last_backup() | - | Y | Y | Y | Y
 merge_customers(p_keep uuid, p_remove uuid) | - | - | - | Y | -

@@ -1,7 +1,7 @@
-import { state, fetchBookings, setStatus, techName, addLine, proposePrice, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612141718';
-import { pickService } from '../picker.js?v=202612141718';
-import { h, toast, errMsg, openModal, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612141718';
-import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612141718';
+import { state, fetchBookings, setStatus, techName, addLine, proposePrice, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612152316';
+import { pickService } from '../picker.js?v=202612152316';
+import { h, toast, errMsg, openModal, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612152316';
+import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612152316';
 
 // Start: the technician sees the services (including any changed at arrival) and presses Start to acknowledge them
 function startDialog(b, mine) {
@@ -44,7 +44,7 @@ function finishDialog(b, onDone, sumLines) {
         }
         if (note.value.trim()) await addBookingNote(b.id, note.value.trim());
         await setStatus(b.id, 'Service Done');
-        toast('Service done. Reception will complete the job card', 'success'); close(); onDone();
+        toast('Your part is marked done', 'success'); close(); onDone();
       } catch (e) { toast(errMsg(e), 'error'); }
     } }]);
 }
@@ -86,7 +86,8 @@ export async function mount(root, { arg } = {}) {
     const cards = S.list.map(b => {
       const mine = (b.booking_lines || []).filter(l => l.technician_id === me && l.status === 'active');
       if (!mine.length) return null;   // nothing of this booking is left for this technician
-      const ready = (b.location === 'IS' && b.status === 'Arrived') || (b.location === 'HS' && b.status === 'Confirmed');
+      const started = mine.filter(l => l.tech_started_at).map(l => +new Date(l.tech_started_at)), myDone = mine.every(l => l.tech_done_at);
+      const ready = (b.location === 'IS' && b.status === 'Arrived') || (b.location === 'HS' && b.status === 'Confirmed') || (b.status === 'In Progress' && !started.length);
       return h('div', { class: `card job st-${b.status.toLowerCase().replace(/\s+/g, '-')}` },
         h('div', { class: 'row gap spread' }, h('strong', {}, `${timeKey(new Date(Math.min(...mine.map(l => +new Date(l.start_at)))))} · ${b.customer_name}`), statusBadge(b.status)),
         h('div', {}, mine.map(l => l.name).join(', ')),
@@ -94,13 +95,16 @@ export async function mount(root, { arg } = {}) {
         ...mine.filter(l => l.kind === 'additional').map(l => h('div', { class: 'muted small' }, `Extra: ${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''} — ${l.confirmed ? 'confirmed by reception' : 'waiting for reception'}`)),
         b.arrival_change && ['Confirmed', 'Arrived'].includes(b.status) ? h('div', { class: 'arrival-note' }, arrivalText(b.arrival_change)) : null,
         b.status === 'Confirmed' && b.location === 'IS' ? h('p', { class: 'hint' }, 'Waiting for reception to mark the customer as arrived.') : null,
+        started.length && ['In Progress', 'Service Done'].includes(b.status) ? h('div', { class: 'prog-row' }, h('span', {}, 'You'),
+          myDone ? h('span', { class: 'prog-ok' }, `✓ Done ${timeKey(new Date(Math.max(...mine.map(l => +new Date(l.tech_done_at)))))}${b.status === 'In Progress' ? ' · waiting for the others' : ''}`)
+                 : h('span', { class: 'prog-wk' }, `Working · started ${timeKey(new Date(Math.min(...started)))}`)) : null,
         h('div', { class: 'job-actions' },
           h('a', { class: 'btn', href: `#/myday/job-${b.id}` }, 'Job summary'),
           ready ? h('button', { class: 'btn primary', onclick: async () => {
             if (await startDialog(b, mine)) act(() => setStatus(b.id, 'In Progress'), 'Started');
           } }, 'Start') : null,
           null),
-        b.status === 'In Progress' ? h('p', { class: 'hint' }, 'When you finish, open the Job summary, go through it with the customer and press Service done there.') : null);
+        b.status === 'In Progress' && started.length && !myDone ? h('p', { class: 'hint' }, 'When you finish, open the Job summary, go through it with the customer and press Service done there.') : null);
     }).filter(Boolean);
     box.replaceChildren(...(cards.length ? cards : [h('p', { class: 'hint' }, 'Nothing booked for you on this day.')]));
   }
@@ -124,14 +128,15 @@ async function summary(root, id) {
     } catch (e) { setKids(box, h('p', { class: 'hint error' }, errMsg(e))); }
   }
   async function act(fn, msg) { try { await fn(); toast(msg, 'success'); await load(); } catch (e) { toast(errMsg(e), 'error'); } }
-  function draw({ booking: b, lines, totals: t, rejected = [] }, flag, notes) {
+  function draw({ booking: b, lines, totals: t, rejected = [], progress = [] }, flag, notes) {
+    const myProg = progress.find(p => p.mine) || {}, myStarted = !!myProg.started_at, myDone = !!myProg.done_at;
     // waiting amount: unconfirmed extras (at the proposed price if the technician proposed one) plus the rise of a proposed final price on confirmed services
     const pendingAmt = lines.reduce((a, l) => {
       const prop = l.price_type === 'from' && l.price_confirmed === false && l.proposed_price != null ? Number(l.proposed_price) : Number(l.price);
       return a + (l.confirmed === false ? prop * l.qty : (prop - Number(l.price)) * l.qty);
     }, 0);
     const pending = lines.some(l => l.confirmed === false), unpriced = lines.some(l => l.confirmed !== false && l.price_confirmed === false);
-    const ready = (b.location === 'IS' && b.status === 'Arrived') || (b.location === 'HS' && b.status === 'Confirmed');
+    const ready = (b.location === 'IS' && b.status === 'Arrived') || (b.location === 'HS' && b.status === 'Confirmed') || (b.status === 'In Progress' && !myStarted);
     const when = `${fmtDay(timeKeyDate(b.start_at), { weekday: 'short', day: 'numeric', month: 'short' })} · ${timeKey(new Date(b.start_at))}–${timeKey(new Date(b.end_at))}`;
     setKids(box,
       h('div', { class: `card job st-${b.status.toLowerCase().replace(/\s+/g, '-')}` },
@@ -141,6 +146,11 @@ async function summary(root, id) {
         b.notes ? h('p', {}, `Note: ${b.notes}`) : null),
       flagBanner(flag),
       b.arrival_change && ['Confirmed', 'Arrived'].includes(b.status) ? h('div', { class: 'arrival-note' }, arrivalText(b.arrival_change)) : null,
+      progress.length > 1 || (progress.length === 1 && myStarted) ? h('section', { class: 'card sum-card' }, h('h3', {}, 'Progress'),
+        h('div', { class: 'prog' }, progress.map(p => h('div', { class: 'prog-row' }, h('span', {}, h('strong', {}, p.technician), p.mine ? ' (you)' : ''),
+          p.done_at ? h('span', { class: 'prog-ok' }, `✓ Done ${timeKey(new Date(p.done_at))}`)
+            : p.started_at ? h('span', { class: 'prog-wk' }, `Working · started ${timeKey(new Date(p.started_at))}`) : h('span', { class: 'muted' }, 'Not started')))),
+        myDone && b.status === 'In Progress' ? h('p', { class: 'hint', style: 'margin:.5rem 0 0' }, 'The job card goes to reception when everyone has finished.') : null) : null,
       h('section', { class: 'card sum-card' }, h('h3', {}, 'Services'),
         h('div', { class: 'sum-lines' }, lines.map(l => {
           const waiting = l.confirmed === false, from = l.price_type === 'from' && l.price_confirmed === false;
@@ -160,12 +170,9 @@ async function summary(root, id) {
       rejected.length ? h('section', { class: 'card sum-card' }, h('h3', {}, 'Rejected extras'),
         h('div', { class: 'note-list' }, rejected.map(r => h('div', { class: 'note-item' }, h('strong', {}, r.name), h('div', { class: 'muted small' }, `Rejected: ${r.reason || 'no reason given'}`))))) : null,
       h('section', { class: 'card sum-card' }, h('h3', {}, 'Cost'),
-        h('div', { class: 'sum-row' }, h('span', {}, 'Subtotal'), h('span', {}, money(t.subtotal))),
-        Number(t.discount) > 0 ? h('div', { class: 'sum-row' }, h('span', {}, 'Discount'), h('span', {}, `− ${money(t.discount)}`)) : null,
-        h('div', { class: 'sum-row' }, h('span', {}, `VAT ${+(Number(b.vat_rate) * 100).toFixed(2)}%`), h('span', {}, money(t.vat))),
-        h('div', { class: 'sum-row total' }, h('span', {}, 'Total'), h('span', {}, money(t.total))),
-        pendingAmt !== 0 ? h('div', { class: 'sum-row pending' }, h('span', {}, 'Waiting for reception (with VAT)'), h('span', {}, `+ ${money(pendingAmt * (1 + Number(b.vat_rate)))}`)) : null,
-        pendingAmt !== 0 ? h('div', { class: 'sum-row pending newtotal' }, h('span', {}, 'New total (if reception confirms)'), h('span', {}, money(Number(t.total) + pendingAmt * (1 + Number(b.vat_rate))))) : null,
+        h('div', { class: 'sum-row total' }, h('span', {}, 'Services total'), h('span', {}, money(t.subtotal))),
+        pendingAmt !== 0 ? h('div', { class: 'sum-row pending' }, h('span', {}, 'Waiting for reception'), h('span', {}, `+ ${money(pendingAmt)}`)) : null,
+        pendingAmt !== 0 ? h('div', { class: 'sum-row pending newtotal' }, h('span', {}, 'New total (if reception confirms)'), h('span', {}, money(Number(t.subtotal) + pendingAmt))) : null,
         pending || unpriced ? h('p', { class: 'hint' }, 'The total can still change: some services are waiting for reception to confirm them or set the final price.') : null),
       notes.length ? h('section', { class: 'card sum-card' }, h('h3', {}, 'Notes to reception'),
         h('div', { class: 'note-list' }, notes.map(n => h('div', { class: `note-item${n.resolved_at ? ' seen' : ''}` },
@@ -174,7 +181,7 @@ async function summary(root, id) {
         ready ? h('button', { class: 'btn primary', onclick: async () => { if (await startDialog(b, lines.filter(l => l.mine))) act(() => setStatus(b.id, 'In Progress'), 'Started'); } }, 'Start') : null,
         ['In Progress', 'Service Done'].includes(b.status) ? h('button', { class: 'btn primary', onclick: () => pickService({ loc: b.location, title: 'Add an extra service you did', filter: sv => state.techServices.get(me)?.has(sv.id),
           onPick: async sv => { try { await addLine(b.id, sv.id, 1, me); toast(`${sv.name} added. Reception will confirm it`, 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); } } }) }, '+ Add an extra service you did') : null,
-        b.status === 'In Progress' ? h('button', { class: 'btn primary', onclick: () => finishDialog(b, load, lines) }, 'Service done') : null),
+        b.status === 'In Progress' && myStarted && !myDone ? h('button', { class: 'btn primary', onclick: () => finishDialog(b, load, lines) }, 'Service done') : null),
       ['In Progress', 'Service Done'].includes(b.status) ? h('p', { class: 'hint' }, 'Reception confirms an extra before it counts. You can add extras until reception completes the card.') : null);
   }
   root.replaceChildren(h('div', { class: 'row gap' }, back), box);

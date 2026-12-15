@@ -693,3 +693,8 @@ td.acts { white-space: normal; } td.acts .btn, td.acts button { margin: .15rem .
 /* date navigation rows wrap on narrow screens instead of widening the page */
 .jc-nav { flex-wrap: wrap; } .jc-date { white-space: normal; }
 @media (max-width: 640px) { .jc-date { flex-basis: 100%; margin-left: 0; } }
+
+/* technician progress */
+.prog { display: flex; flex-direction: column; gap: .35rem; }
+.prog-row { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; margin: .4rem 0; }
+.prog .prog-row { margin: 0; } .prog-ok { color: #1f8f5c; font-weight: 700; font-size: .85rem; } .prog-wk { color: #b9770e; font-weight: 700; font-size: .85rem; }

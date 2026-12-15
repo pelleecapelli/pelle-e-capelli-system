@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612141718';
-import { dayRange, phoneKey, dateKey, weekdayOf, addDays, todayKey } from './logic.js?v=202612141718';
+import { CONFIG } from './config.js?v=202612152316';
+import { dayRange, phoneKey, dateKey, weekdayOf, addDays, todayKey } from './logic.js?v=202612152316';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -149,6 +149,9 @@ export async function editBooking(id, f) {
     p_items: itemsPayload(f.plan),
   }));
 }
+export async function frontMarkTechDone(booking, tech, reason = null) {
+  return ok(await sb.rpc('front_mark_tech_done', { p_booking: booking, p_tech: tech, p_reason: reason }));
+}
 export async function setStatus(id, status, reason = null) {
   return ok(await sb.rpc('set_booking_status', { p_id: id, p_status: status, p_reason: reason }));
 }
@@ -231,7 +234,7 @@ export const completeBooking = (id, invoiceNo = null, tips = [], posTotal = null
 export const addInvoice = (id, invoiceNo, posTotal) => rpc('add_invoice', { p_booking: id, p_invoice_no: invoiceNo, p_pos_total: posTotal });
 export const dayInvoiceIssues = day => rpc('day_invoice_issues', { p_day: day });
 // the website needs the database to be at this patch (see Setup, Database version)
-export const REQUIRED_PATCH = 24;
+export const REQUIRED_PATCH = 25;
 export async function dbPatchLevel() { try { return Number(await rpc('db_patch_level')) || 0; } catch { return 0; } }
 export async function fetchPatchLog() { return ok(await sb.from('patch_log').select('*').order('patch', { ascending: false })); }
 export const reopenBooking = (id, reason) => rpc('reopen_booking', { p_booking: id, p_reason: reason });
@@ -389,7 +392,7 @@ export async function runBackup(confirmSaved) {
   else saveFile(json, jsonName);
   data.excelFailed = false;
   try {
-    const { backupWorkbook } = await import('./backupxls.js?v=202612141718');
+    const { backupWorkbook } = await import('./backupxls.js?v=202612152316');
     const buf = await (await backupWorkbook(data)).xlsx.writeBuffer();
     await new Promise(r => setTimeout(r, 400)); // some browsers drop a second download that starts in the same instant
     saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), xlsName);
