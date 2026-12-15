@@ -1,7 +1,7 @@
-import { state, fetchBookings, setStatus, techName, addLine, proposePrice, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612152326';
-import { pickService } from '../picker.js?v=202612152326';
-import { h, toast, errMsg, openModal, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612152326';
-import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612152326';
+import { state, fetchBookings, setStatus, techName, addLine, proposePrice, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612152337';
+import { pickService } from '../picker.js?v=202612152337';
+import { h, toast, errMsg, openModal, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612152337';
+import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612152337';
 
 // Start: the technician sees the services (including any changed at arrival) and presses Start to acknowledge them
 function startDialog(b, mine) {
@@ -198,6 +198,7 @@ async function summary(root, id) {
   }
   root.replaceChildren(h('div', { class: 'row gap' }, back), box);
   await load();
-  return { refresh: load };
+  const timer = setInterval(() => { if (!document.hidden && root.isConnected) load(); }, 20000);
+  return { refresh: load, destroy: () => clearInterval(timer) };
 }
 const timeKeyDate = iso => dateKey(new Date(iso));

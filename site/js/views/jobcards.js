@@ -1,10 +1,10 @@
 import {
   state, lineAbsent, frontMarkTechDone, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, addInvoice, reopenBooking, requestRefund, decideRefund, reassignLine,
-} from '../store.js?v=202612152326';
-import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612152326';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612152326';
-import { pickService } from '../picker.js?v=202612152326';
+} from '../store.js?v=202612152337';
+import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612152337';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612152337';
+import { pickService } from '../picker.js?v=202612152337';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -39,6 +39,10 @@ async function list(root) {
       h('div', { class: 'jc-main' },
         h('div', { class: 'jc-top' }, h('strong', { class: 'jc-name' }, b.customer_name), absent ? h('span', { class: 'abs-pill', title: 'The technician is not working that day. Reassign from the Roster page.' }, 'Technician absent') : null, h('span', { class: `jc-loc ${b.location === 'HS' ? 'hs' : ''}` }, b.location === 'HS' ? 'Home' : 'Salon')),
         h('div', { class: 'jc-svcs' }, lines.map(l => h('span', { class: 'jc-svc' }, l.name))),
+        b.status === 'In Progress' && techs.length > 1 ? h('div', { class: 'jc-prog' }, [...new Set(lines.map(l => l.technician_id))].map(tid => {
+          const ls = lines.filter(l => l.technician_id === tid), d = ls.every(l => l.tech_done_at);
+          return h('span', { class: d ? 'prog-ok' : ls.some(l => l.tech_started_at) ? 'prog-wk' : 'muted' }, `${techName(tid)} ${d ? '✓ done' : ls.some(l => l.tech_started_at) ? 'working' : 'not started'}`);
+        })) : null,
         h('div', { class: 'jc-meta' }, b.customers?.phone ? `${b.customers.phone} · ` : '', b.ref, techs.length ? ` · ${techs.join(', ')}` : '', S.notes.has(b.id) ? h('span', { class: 'jc-note' }, ' · Note from technician') : null)),
       h('div', { class: 'jc-side' }, statusBadge(b.status), total != null ? h('span', { class: 'jc-total' }, money(total)) : null));
   }
