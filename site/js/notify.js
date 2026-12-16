@@ -1,8 +1,8 @@
 // Notifications: the bell in the header, the list, the sound, and the phone push opt-in.
-import { CONFIG } from './config.js?v=202612161627';
-import * as store from './store.js?v=202612161627';
-import { h, toast } from './ui.js?v=202612161627';
-import { icon } from './icons.js?v=202612161627';
+import { CONFIG } from './config.js?v=202612161633';
+import * as store from './store.js?v=202612161633';
+import { h, toast } from './ui.js?v=202612161633';
+import { icon } from './icons.js?v=202612161633';
 
 const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 const soundOn = () => ls.get('pc_notify_sound') !== 'off';
@@ -48,6 +48,8 @@ export async function enablePush() {
   if (perm !== 'granted') throw new Error('Notifications were not allowed on this device. Allow them in the browser settings and try again.');
   const reg = await registration();
   let sub = await reg.pushManager.getSubscription();
+  // a registration made with an older key can never be delivered to: replace it
+  if (sub && sub.options?.applicationServerKey && ab64(sub.options.applicationServerKey) !== CONFIG.VAPID_PUBLIC_KEY) { await sub.unsubscribe(); sub = null; }
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(CONFIG.VAPID_PUBLIC_KEY) });
   const j = sub.toJSON();
   const label = (navigator.userAgentData?.platform || navigator.platform || 'Device') + ' · ' + (/mobile/i.test(navigator.userAgent) ? 'phone' : 'computer');
@@ -56,6 +58,14 @@ export async function enablePush() {
 export async function disablePush() {
   const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription();
   if (sub) { try { await store.pushUnsubscribe(sub.endpoint); } catch { /* ignore */ } await sub.unsubscribe(); }
+}
+
+export async function healPush() {
+  try {
+    if (!pushSupported() || Notification.permission !== 'granted') return;
+    const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription();
+    if (sub) await enablePush();
+  } catch { /* ignore */ }
 }
 
 export function mountBell() {
@@ -94,7 +104,7 @@ export function mountBell() {
       firstLoad = false;
     } catch { /* offline or patch not yet run */ }
   }
-  load(); timer = setInterval(load, 30000);
+  load(); healPush(); timer = setInterval(load, 30000);
   window.addEventListener('focus', load);
   try { chan = store.sb.channel('notif').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications' }, load).subscribe(); } catch { /* polling still works */ }
   // the day reminder is also raised by the database every 10 minutes when it can; this covers the case where it cannot
