@@ -769,3 +769,15 @@ h3 { margin-bottom: .35rem; } h2.view-title { margin: 0 0 .55rem; }
 .hint { margin: .25rem 0; }
 .tips-pin { padding: .6rem .9rem; }
 td.acts .btn, td.acts button { margin: .1rem .15rem; }
+
+/* EVEN SPACING: one rhythm everywhere. .55rem between blocks on a page, .5rem between items inside a card, .55rem between columns. */
+.view, .stack { display: flex; flex-direction: column; gap: .55rem; }
+.view > *, .stack > * { margin-top: 0 !important; margin-bottom: 0 !important; }
+.card > * + * { margin-top: .5rem; margin-bottom: 0; }
+.card > h3, .card > h2, .card > .row.spread:first-child { margin-bottom: 0; }
+.card > .row.spread, .row.gap.spread { margin-bottom: 0; }
+.jc-grid, .chart-grid, .kpis, .booking-grid, .rep-grid, .dash-row, .tips-pin, .split-row { gap: .55rem; }
+.kpis { margin-bottom: 0; }
+.view > :empty, .stack > :empty, .jc-grid > :empty { display: none; }
+.card > * + * { margin-top: .55rem; }
+.kpi5, .kpis.kpi5, .stat-grid, .grid2, .when-bar { gap: .55rem; }
