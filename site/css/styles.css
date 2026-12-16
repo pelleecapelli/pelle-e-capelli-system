@@ -938,3 +938,8 @@ html, body { overscroll-behavior-y: none; }
   .pill-group:last-child .pill-row .seg { font-size: .9rem; }
   .svc-actions { display: flex; flex-wrap: nowrap !important; width: 100%; gap: .4rem; } .svc-actions > * { flex: 1 1 0; min-width: 0; justify-content: center; padding-left: .2rem; padding-right: .2rem; white-space: nowrap; }
 }
+
+/* DESKTOP: Job cards date picker stays on the same row as the day buttons (the full-width input rule had pushed it onto its own row) */
+@media (min-width: 821px) {
+  .jc-nav input[type=date] { width: auto; flex: 0 0 auto; }
+}
