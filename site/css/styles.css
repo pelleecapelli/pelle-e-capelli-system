@@ -778,7 +778,7 @@ td.acts .btn, td.acts button { margin: .1rem .15rem; }
 .card > .row.spread, .row.gap.spread { margin-bottom: 0; }
 .jc-grid, .chart-grid, .kpis, .booking-grid, .rep-grid, .dash-row, .tips-pin, .split-row { gap: .55rem; }
 .kpis { margin-bottom: 0; }
-.view > :empty, .stack > :empty, .jc-grid > :empty { display: none; }
+.view > div:empty, .stack > div:empty, .jc-grid > div:empty { display: none; }
 .card > * + * { margin-top: .55rem; }
 .kpi5, .kpis.kpi5, .stat-grid, .grid2, .when-bar { gap: .55rem; }
 /* no stray margins on items inside rows and grids (the container gap is the only spacing), and cards size to their content */
