@@ -1,10 +1,10 @@
-import { CONFIG } from './config.js?v=202612161825';
-const BUILD = '202612161825'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612161825';
-import { icon } from './icons.js?v=202612161825';
-import * as notify from './notify.js?v=202612161825';
-import { startPhoneFilters } from './phonefilters.js?v=202612161825';
-import { todayKey, weekdayOf } from './logic.js?v=202612161825';
+import { CONFIG } from './config.js?v=202612161827';
+const BUILD = '202612161827'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612161827';
+import { icon } from './icons.js?v=202612161827';
+import * as notify from './notify.js?v=202612161827';
+import { startPhoneFilters } from './phonefilters.js?v=202612161827';
+import { todayKey, weekdayOf } from './logic.js?v=202612161827';
 
 if (CONFIG.ENV === 'test') {
   document.title = 'TEST · ' + document.title;

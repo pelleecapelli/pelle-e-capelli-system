@@ -884,14 +884,15 @@ html, body { overscroll-behavior-y: none; }
   .view-title { margin-bottom: .35rem; }
 
   /* Calendar: Day/Week under the date picker at the same width; technician + cancelled stretched; legend on one row */
-  .cal-navrow input[type=date] { flex: 0 0 112px; width: 112px; }
-  .cal-navrow { justify-content: space-between; }
-  .cal-daterow { display: flex; align-items: center; gap: .5rem; flex: 1 1 100%; }
-  .cal-daterow .cal-label { flex: 1 1 auto; min-width: 0; font-size: .85rem; }
-  .cal-modeseg { flex: 0 0 112px; width: 112px; display: flex; } .cal-modeseg .seg { flex: 1; justify-content: center; padding: .3rem .2rem; }
+  .cal-navrow { order: -1; flex: 1 1 100%; justify-content: flex-start; }
+  .cal-navrow input[type=date] { flex: 1 1 0; min-width: 0; width: auto; font-size: .8rem; padding-left: .3rem; padding-right: .3rem; min-height: 44px; }
+  .cal-navrow .btn, .cal-viewseg .seg { min-height: 44px; }
+  .cal-daterow { display: contents; }
+  .cal-daterow .cal-label { order: -2; flex: 1 1 100%; min-width: 0; font-size: 1rem; font-weight: 600; margin: 0 0 .1rem; }
+  .cal-modeseg { order: 0; flex: 1 1 100%; width: 100%; display: flex; } .cal-modeseg .seg { flex: 1; justify-content: center; min-height: 44px; }
   .cal-filterrow { display: flex; gap: .5rem; flex: 1 1 100%; align-items: stretch; }
-  .cal-filterrow select { flex: 1 1 0; min-width: 0; width: auto; min-height: 42px; }
-  .cal-filterrow .check { flex: 1 1 0; min-width: 0; justify-content: center; border: 1px solid #d6d1c4; border-radius: 10px; background: #fff; min-height: 42px; padding: 0 .5rem; white-space: nowrap; }
+  .cal-filterrow select { flex: 1 1 0; min-width: 0; width: auto; min-height: 44px; }
+  .cal-filterrow .check { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; margin: 0; border: 1px solid #d6d1c4; border-radius: 10px; background: #fff; min-height: 44px; padding: 0 .5rem; white-space: nowrap; }
   .legend { display: grid !important; grid-template-columns: repeat(5, 1fr); gap: 4px; }
   .legend .badge { font-size: .6rem; padding: .2rem .15rem; text-align: center; white-space: nowrap; justify-content: center; }
   .legend .muted { grid-column: 1 / -1; }

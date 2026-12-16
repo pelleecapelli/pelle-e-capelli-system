@@ -1,8 +1,8 @@
 // Notifications: the bell in the header, the list, the sound, and the phone push opt-in.
-import { CONFIG } from './config.js?v=202612161825';
-import * as store from './store.js?v=202612161825';
-import { h, toast } from './ui.js?v=202612161825';
-import { icon } from './icons.js?v=202612161825';
+import { CONFIG } from './config.js?v=202612161827';
+import * as store from './store.js?v=202612161827';
+import { h, toast } from './ui.js?v=202612161827';
+import { icon } from './icons.js?v=202612161827';
 
 const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 const soundOn = () => ls.get('pc_notify_sound') !== 'off';
