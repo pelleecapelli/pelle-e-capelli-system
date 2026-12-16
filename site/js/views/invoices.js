@@ -1,9 +1,9 @@
 // Invoices page: every tax invoice and credit note, searchable, with totals and Export Excel.
-import { sb } from '../store.js?v=202612161043';
-import { h, toast, errMsg, money, setKids, pager, pageSlice } from '../ui.js?v=202612161043';
-import { todayKey, addDays, fmtDateTime } from '../logic.js?v=202612161043';
-import { downloadInvoice } from '../invoicedoc.js?v=202612161043';
-import { downloadSheet } from '../xlsx.js?v=202612161043';
+import { sb } from '../store.js?v=202612161044';
+import { h, toast, errMsg, money, setKids, pager, pageSlice } from '../ui.js?v=202612161044';
+import { todayKey, addDays, fmtDateTime } from '../logic.js?v=202612161044';
+import { downloadInvoice } from '../invoicedoc.js?v=202612161044';
+import { downloadSheet } from '../xlsx.js?v=202612161044';
 
 const n2 = v => Number(v || 0);
 const dayStart = d => `${d}T00:00:00+04:00`;
@@ -50,7 +50,7 @@ export async function mount(root) {
           h('td', { class: `n ${cls}` }, num(d.data?.totals?.taxable)), h('td', { class: `n ${cls}` }, num(d.data?.totals?.vat)), h('td', { class: `n ${cls}` }, num(d.total)),
           h('td', { class: 'nowrap' }, h('button', { class: 'btn small', onclick: async () => { try { await downloadInvoice(d); } catch (e) { toast(errMsg(e), 'error'); } } }, 'PDF')));
       })))) : h('p', { class: 'hint' }, 'No invoices or credit notes for these filters.'),
-      h('p', { class: 'hint' }, 'Click an invoice number to open the job card (Print, Save PDF, Send on WhatsApp). Nothing here can be edited or deleted.'));
+      h('p', { class: 'hint' }, 'Click an invoice number to open the job card (PDF, Send on WhatsApp). Nothing here can be edited or deleted.'));
     const pg = pager(rows.length, S, draw); if (pg) body.append(pg);
   }
 

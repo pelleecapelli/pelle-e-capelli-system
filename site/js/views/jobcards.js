@@ -1,11 +1,11 @@
 import {
   state, lineAbsent, frontMarkTechDone, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, addInvoice, reopenBooking, requestRefund, decideRefund, reassignLine,
-} from '../store.js?v=202612161043';
-import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612161043';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612161043';
-import { printInvoice, downloadInvoice, shareInvoice, canShareFiles } from '../invoicedoc.js?v=202612161043';
-import { pickService } from '../picker.js?v=202612161043';
+} from '../store.js?v=202612161044';
+import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612161044';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612161044';
+import { downloadInvoice, shareInvoice, canShareFiles } from '../invoicedoc.js?v=202612161044';
+import { pickService } from '../picker.js?v=202612161044';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -87,7 +87,7 @@ async function detail(root, id) {
   }
   async function act(fn, msg) { try { await fn(); if (msg) toast(msg, 'success'); await load(); } catch (e) { toast(errMsg(e), 'error'); } }
 
-  // invoices and credit notes issued for a job card, with Print / Save PDF / WhatsApp for each
+  // invoices and credit notes issued for a job card, with PDF / WhatsApp for each
   function invoiceTrail(list, phone) {
     if (!list.length) return null;
     const btn = (label, cls, fn) => h('button', { class: `btn ${cls}`, onclick: fn }, label);
@@ -99,7 +99,7 @@ async function detail(root, id) {
         h('div', { class: 'row gap spread wrap' }, h('strong', {}, `${cn ? 'Credit note' : 'Invoice'} ${d.number}`), h('span', { class: 'muted' }, `${money(d.total)} · ${fmtDateTime(d.issued_at)}`)),
         cn ? h('div', { class: 'muted small' }, `Cancels ${d.data.original_number}: ${d.reason || ''}`) : (cancelled ? h('div', { class: 'muted small' }, 'Cancelled by a credit note') : null),
         h('div', { class: 'row gap wrap' },
-          btn('Print', 'small', run(() => printInvoice(d))), btn('Save PDF', 'small', run(() => downloadInvoice(d), 'PDF saved')),
+          btn('PDF', 'small', run(() => downloadInvoice(d), 'PDF saved')),
           btn(canShareFiles() ? 'Share PDF on WhatsApp' : 'Send on WhatsApp', 'small', run(() => shareInvoice(d, phone)))));
     }), h('p', { class: 'hint' }, 'On a computer, Send on WhatsApp saves the PDF and opens the customer chat: attach the file there.'));
   }
