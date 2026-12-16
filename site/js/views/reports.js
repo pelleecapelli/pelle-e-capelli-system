@@ -1,8 +1,8 @@
-import { state, reportData, commissionDays, receptionBonusDays, exceptionsReport, salonName } from '../store.js?v=202612161829';
-import { h, toast, errMsg, setKids } from '../ui.js?v=202612161829';
-import { todayKey, addDays, startOfWeek, fmtDay } from '../logic.js?v=202612161829';
-import { printDoc } from '../printdoc.js?v=202612161829';
-import { downloadXlsx } from '../xlsx.js?v=202612161829';
+import { state, reportData, commissionDays, receptionBonusDays, exceptionsReport, salonName } from '../store.js?v=202612161837';
+import { h, toast, errMsg, setKids } from '../ui.js?v=202612161837';
+import { todayKey, addDays, startOfWeek, fmtDay } from '../logic.js?v=202612161837';
+import { printDoc } from '../printdoc.js?v=202612161837';
+import { downloadXlsx } from '../xlsx.js?v=202612161837';
 
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 const num = v => Number(v || 0);
@@ -192,13 +192,21 @@ export async function mount(root) {
   const list = h('nav', { class: 'rep-list', 'aria-label': 'Reports' });
   const picker = h('select', { class: 'rep-pick', 'aria-label': 'Report', onchange: () => { S.rep = picker.value; run(); } }, [...group(vis(), r => r.group)].map(([g, rs]) => h('optgroup', { label: g }, rs.map(r => h('option', { value: r.id }, r.title)))));
   const rangeLbl = h('strong', { class: 'rep-range' });
+  // phone view: From/To with small labels, a second report drop-down next to Show, and the download buttons on the title line
+  const fromW = h('label', { class: 'rep-date' }, h('span', { class: 'rep-date-lbl' }, 'From'), fromIn);
+  const toW = h('label', { class: 'rep-date' }, h('span', { class: 'rep-date-lbl' }, 'To'), toIn);
+  const pickerTop = h('select', { class: 'rep-pick-top', 'aria-label': 'Report', onchange: () => { S.rep = pickerTop.value; run(); } }, [...group(vis(), r => r.group)].map(([g, rs]) => h('optgroup', { label: g }, rs.map(r => h('option', { value: r.id }, r.title)))));
+  const pickerTopW = h('label', { class: 'rep-pick-topw only-phone' }, h('span', {}, 'Report'), pickerTop);
+  const topDl = h('div', { class: 'rep-dl-top only-phone' },
+    h('button', { class: 'btn', type: 'button', onclick: () => { if (S.result) exportExcel(REPORTS.find(r => r.id === S.rep), S.result); } }, 'Excel'),
+    h('button', { class: 'btn', type: 'button', onclick: () => { if (S.result) exportPDF(REPORTS.find(r => r.id === S.rep), S.result); } }, 'PDF'));
 
   const rangeText = () => (S.from === S.to ? dLbl(S.from) : `${dLbl(S.from)} – ${dLbl(S.to)}`);
   const get = async (from, to) => { const k = from + '|' + to; if (!S.cache.has(k)) S.cache.set(k, reportData(from, to)); try { return await S.cache.get(k); } catch (e) { S.cache.delete(k); throw e; } };
 
   function drawChrome() {
     setKids(chips, P.map(([k, l]) => h('button', { class: 'chip' + (S.preset === k ? ' on' : ''), type: 'button', onclick: () => { const x = P.find(p => p[0] === k); S.preset = k; S.from = x[2]; S.to = x[3]; run(); } }, l)), h('button', { class: 'chip' + (S.preset === 'custom' ? ' on' : ''), type: 'button', onclick: () => { S.preset = 'custom'; drawChrome(); } }, 'Custom'));
-    fromIn.value = S.from; toIn.value = S.to; fromIn.hidden = toIn.hidden = S.preset !== 'custom';
+    fromIn.value = S.from; toIn.value = S.to; fromW.hidden = toW.hidden = fromIn.hidden = toIn.hidden = S.preset !== 'custom'; pickerTop.value = S.rep;
     rangeLbl.textContent = rangeText(); picker.value = S.rep;
     setKids(list, [...group(vis(), r => r.group)].map(([g, rs]) => h('div', {}, h('h4', {}, g), rs.map(r => h('a', { href: 'javascript:void(0)', class: S.rep === r.id ? 'on' : '', onclick: () => { S.rep = r.id; run(); } }, r.title)))));
   }
@@ -256,7 +264,7 @@ export async function mount(root) {
     } catch (e) { if (my === seq) setKids(out, h('p', { class: 'hint error' }, errMsg(e) + ' — if this says the function does not exist, run Patch 09 in Supabase.')); }
   }
 
-  root.replaceChildren(h('div', { class: 'cal-toolbar' }, h('h2', { class: 'view-title' }, 'Reports'), h('div', { class: 'row gap wrap' }, chips, fromIn, toIn, rangeLbl)),
+  root.replaceChildren(h('div', { class: 'cal-toolbar' }, h('div', { class: 'rep-titlerow' }, h('h2', { class: 'view-title' }, 'Reports'), topDl), h('div', { class: 'row gap wrap' }, chips, pickerTopW, fromW, toW, rangeLbl)),
     h('div', { class: 'rep-grid' }, list, h('div', { class: 'rep-main' }, picker, out)));
   await run();
   return { refresh: run };
