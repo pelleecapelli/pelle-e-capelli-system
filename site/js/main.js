@@ -1,8 +1,8 @@
-import { CONFIG } from './config.js?v=202612160917';
-const BUILD = '202612160917'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612160917';
-import { icon } from './icons.js?v=202612160917';
-import { todayKey, weekdayOf } from './logic.js?v=202612160917';
+import { CONFIG } from './config.js?v=202612160921';
+const BUILD = '202612160921'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612160921';
+import { icon } from './icons.js?v=202612160921';
+import { todayKey, weekdayOf } from './logic.js?v=202612160921';
 
 if (CONFIG.ENV === 'test') {
   document.title = 'TEST · ' + document.title;
@@ -22,6 +22,7 @@ const ROUTES = {
   roster:    { group: 'Team', icon: 'roster', label: 'Roster',      roles: ['reception', 'manager'],               load: () => import('./views/roster.js?v=' + BUILD) },
   team:      { group: 'Team', label: 'Team & tips', icon: 'team',    roles: ['reception', 'manager', 'owner'],      load: () => import('./views/team.js?v=' + BUILD) },
   closing:   { group: 'Money', label: 'Close the day', icon: 'closing', roles: ['reception', 'manager', 'owner'],    load: () => import('./views/closing.js?v=' + BUILD) },
+  invoices:  { group: 'Money', label: 'Invoices',    icon: 'invoices', roles: ['reception', 'manager', 'owner'],    load: () => import('./views/invoices.js?v=' + BUILD) },
   reports:   { group: 'Money', label: 'Reports',     icon: 'reports', roles: ['reception', 'manager', 'owner'],      load: () => import('./views/reports.js?v=' + BUILD) },
   setup:     { group: 'Admin', label: 'Setup',       icon: 'setup',   roles: ['manager'],                            load: () => import('./views/setup.js?v=' + BUILD) },
   staff:     { group: 'Admin', label: 'Staff',       icon: 'staff',   roles: ['manager'],                            load: () => import('./views/staff.js?v=' + BUILD) },

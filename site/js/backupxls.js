@@ -1,6 +1,6 @@
 // The readable half of the backup: one Excel workbook with a sheet per table.
 // Codes are replaced by names (technician, service, customer, booking, staff member) and times are shown in Abu Dhabi time.
-import { buildXlsx } from './xlsx.js?v=202612160917';
+import { buildXlsx } from './xlsx.js?v=202612160921';
 
 const SHEETS = { settings: 'Settings', areas: 'Areas', technicians: 'Technicians', services: 'Services', combos: 'Combos', combo_items: 'Combo items', technician_services: 'Technician skills',
   customers: 'Customers', bookings: 'Bookings', booking_lines: 'Booking services', booking_events: 'Booking history', booking_notes: 'Booking notes', booking_payments: 'Payments',
