@@ -815,3 +815,24 @@ html, body { overscroll-behavior-y: none; }
   body:has(.shell.open) { overflow: hidden; touch-action: none; }
   body:has(.shell.open) .side { touch-action: pan-y; }
 }
+
+/* LOGO AND NAME AT THE TOP OF THE SIDE MENU (desktop); the top bar starts beside the menu */
+.side-foot { display: none; }
+.side-head { padding: .75rem .9rem .5rem 1rem; min-height: 56px; gap: .6rem; justify-content: flex-start; }
+.side-head .logo { flex: none; } .side-head .brand { flex: 1; min-width: 0; }
+.side-head .side-toggle { margin-left: auto; color: #cfd2e3; } .side-head .side-toggle .ico { width: 20px; height: 20px; }
+.hdr-brand { display: none; align-items: center; gap: .75rem; }
+@media (min-width: 821px) {
+  .app-header { margin-left: 232px; transition: margin-left .2s; }
+  #app:has(.shell.collapsed) .app-header { margin-left: 68px; }
+  .shell { margin-top: -56px; }
+  .side { z-index: 45; }
+  .shell.collapsed .side-head { flex-direction: column; padding: .75rem .3rem .4rem; gap: .35rem; }
+  .shell.collapsed .side-head .brand { display: none; }
+  .shell.collapsed .side-head .side-toggle { margin-left: 0; }
+}
+@media (max-width: 820px) {
+  .hdr-brand { display: flex; }
+  .side-head .side-toggle { display: none; }
+  .side-head { padding-top: calc(.75rem + env(safe-area-inset-top)); }
+}

@@ -1,9 +1,9 @@
-import { CONFIG } from './config.js?v=202612161640';
-const BUILD = '202612161640'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612161640';
-import { icon } from './icons.js?v=202612161640';
-import * as notify from './notify.js?v=202612161640';
-import { todayKey, weekdayOf } from './logic.js?v=202612161640';
+import { CONFIG } from './config.js?v=202612161643';
+const BUILD = '202612161643'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612161643';
+import { icon } from './icons.js?v=202612161643';
+import * as notify from './notify.js?v=202612161643';
+import { todayKey, weekdayOf } from './logic.js?v=202612161643';
 
 if (CONFIG.ENV === 'test') {
   document.title = 'TEST · ' + document.title;
@@ -164,15 +164,18 @@ function buildShell() {
     }
     return items;
   })());
-  const toggle = h('button', { class: 'side-toggle', type: 'button', title: 'Collapse or expand the menu', 'aria-label': 'Collapse or expand the menu',
-    onclick: () => { const c = shell.classList.toggle('collapsed'); lsSet(SIDE_KEY, c ? '1' : '0'); } }, icon('chevrons'), h('span', { class: 'lbl' }, 'Collapse'));
-  const side = h('aside', { class: 'side' }, nav, h('div', { class: 'side-foot' }, toggle));
-
-  // header: logo (placeholder until a logo file is set in config.js) on the left, who is signed in on the right
+  // logo and company name live at the top of the side menu (the collapse button is beside them); the top bar keeps only the bell and the user
   const name = store.salonName();
-  const logo = h('div', { class: 'logo' });
-  if (store.logoUrl()) logo.append(h('img', { src: store.logoUrl(), alt: `${name} logo` }));
-  else logo.append(h('span', { class: 'logo-ph', title: 'Logo placeholder' }, 'LOGO'));
+  const mkLogo = () => { const l = h('div', { class: 'logo' });
+    if (store.logoUrl()) l.append(h('img', { src: store.logoUrl(), alt: `${name} logo` })); else l.append(h('span', { class: 'logo-ph', title: 'Logo placeholder' }, 'LOGO')); return l; };
+  const logo = mkLogo();
+  const toggle = h('button', { class: 'side-toggle', type: 'button', title: 'Collapse or expand the menu', 'aria-label': 'Collapse or expand the menu',
+    onclick: () => { const c = shell.classList.toggle('collapsed'); lsSet(SIDE_KEY, c ? '1' : '0'); } }, icon('chevrons'));
+  const sideHead = h('div', { class: 'side-head' }, mkLogo(), h('div', { class: 'brand lbl' }, name), toggle);
+  const side = h('aside', { class: 'side' }, sideHead, nav);
+
+
+
   const display = profile.full_name || store.state.user.email;
   const initials = display.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
   function passwordDialog() {
@@ -198,7 +201,7 @@ function buildShell() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') menu.hidden = true; });
   const header = h('header', { class: 'app-header' },
     h('button', { class: 'menu-btn', type: 'button', 'aria-label': 'Open the menu', onclick: () => shell.classList.add('open') }, icon('menu')),
-    logo, h('div', { class: 'brand' }, name), h('div', { class: 'grow' }), notify.mountBell(), h('div', { class: 'user' }, userBtn, menu));
+    h('div', { class: 'hdr-brand' }, logo, h('div', { class: 'brand' }, name)), h('div', { class: 'grow' }), notify.mountBell(), h('div', { class: 'user' }, userBtn, menu));
 
   appEl.replaceChildren(header, shell);
   shell.append(side, h('div', { class: 'backdrop', onclick: closeDrawer }),
