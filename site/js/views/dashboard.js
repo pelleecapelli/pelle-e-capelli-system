@@ -1,8 +1,8 @@
-import { state, fetchBookings, techName, fetchApprovals, dashboardData, dashboardExtra, commissionDays, fetchSalonTarget, fetchTipsOwed, fetchPayouts } from '../store.js?v=202612161013';
-import { h, toast, errMsg, statusBadge, money, setKids } from '../ui.js?v=202612161013';
-import { loadAttention } from '../absence.js?v=202612161013';
-import { todayKey, addDays, dayRange, timeKey } from '../logic.js?v=202612161013';
-import { barChart, hBars, meter, lineChart, donut, stackBar, heatmap, stackCols, ring, PAL } from '../charts.js?v=202612161013';
+import { state, fetchBookings, techName, fetchApprovals, dashboardData, dashboardExtra, commissionDays, fetchSalonTarget, dashboardHourly, fetchTipsOwed, fetchPayouts } from '../store.js?v=202612161021';
+import { h, toast, errMsg, statusBadge, money, setKids } from '../ui.js?v=202612161021';
+import { loadAttention } from '../absence.js?v=202612161021';
+import { todayKey, addDays, dayRange, timeKey } from '../logic.js?v=202612161021';
+import { barChart, hBars, hBarsTarget, meter, lineChart, donut, stackBar, heatmap, stackCols, ring, PAL } from '../charts.js?v=202612161021';
 
 const dayLabel = k => String(+k.slice(8, 10));
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
@@ -10,7 +10,7 @@ const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 // Landing page for every role: today at a glance, then charts shaped by who is looking.
 export async function mount(root) {
   const role = state.profile.role;
-  const S = { span: 30, cmp: true };
+  const S = { span: 0, cmp: true };   // span 0 = Today
   const body = h('div', { class: 'stack' });
   const range = h('div', { class: 'range', role: 'group', 'aria-label': 'Chart period' });
 
@@ -59,7 +59,7 @@ export async function mount(root) {
   }
 
   async function frontBlocks() {
-    const today = todayKey(), from = addDays(today, -(S.span - 1)), pTo = addDays(from, -1), pFrom = addDays(pTo, -(S.span - 1));
+    const today = todayKey(), len = S.span || 1, from = addDays(today, -(len - 1)), pTo = addDays(from, -1), pFrom = addDays(pTo, -(len - 1));
     const soft = p => p.catch(() => null);
     const [cur, prev, xc, xp] = await Promise.all([dashboardData(from, today), S.cmp ? soft(dashboardData(pFrom, pTo)) : null, soft(dashboardExtra(from, today)), S.cmp ? soft(dashboardExtra(pFrom, pTo)) : null]);
     let target = null; try { target = await fetchSalonTarget(); } catch { /* ignore */ }
@@ -77,18 +77,21 @@ export async function mount(root) {
     const series = [{ name: 'This period', color: PAL[0], points: days.map(d => ({ label: dayLabel(d.day), value: Number(d.revenue), tip: `${d.day}: ${money(d.revenue)}` })) }];
     if (S.cmp && pdays.length) series.push({ name: 'Previous period', color: '#9aa2c4', dash: true, points: pdays.map(d => ({ label: dayLabel(d.day), value: Number(d.revenue), tip: `${d.day}: ${money(d.revenue)}` })) });
     const todayIdx = days.findIndex(d => d.day === today);
+    let hourly = null; if (!S.span) hourly = await dashboardHourly(today).catch(() => null);
     const todayRev = sum(days.filter(d => d.day === today), d => d.revenue), dt = Number(target?.daily_target || 0);
     const metDays = dt > 0 ? days.filter(d => Number(d.revenue) >= dt).length : 0;
     out.push(h('div', { class: 'dash-row r21' },
-      h('section', { class: 'card chart-card' }, h('h3', {}, 'Revenue trend'), h('div', { class: 'sub' }, `Daily, before VAT${S.cmp ? ' · against the previous period' : ''} · today marked`),
-        lineChart(series, { title: 'Revenue trend', fmt: kfmt, W: 720, mark: todayIdx >= 0 ? todayIdx : null }),
-        h('div', { class: 'chart-key' }, series.map(x => h('span', {}, h('i', { style: `background:${x.color}` }), x.name)))),
+      h('section', { class: 'card chart-card' }, h('h3', {}, hourly ? 'Revenue by hour' : 'Revenue trend'), h('div', { class: 'sub' }, hourly ? 'Today against the same weekday last week · before VAT' : `Daily, before VAT${S.cmp ? ' · against the previous period' : ''} · today marked`),
+        hourly ? lineChart([{ name: 'Today', color: PAL[0], points: (hourly.today || []).filter(p => p.hour >= 9 && p.hour <= 22).map(p => ({ label: String(p.hour), value: Number(p.revenue), tip: `${p.hour}:00 — ${money(p.revenue)}` })) },
+          { name: 'Same weekday last week', color: '#9aa2c4', dash: true, points: (hourly.previous || []).filter(p => p.hour >= 9 && p.hour <= 22).map(p => ({ label: String(p.hour), value: Number(p.revenue), tip: `${p.hour}:00 — ${money(p.revenue)}` })) }], { title: 'Revenue by hour', fmt: kfmt, W: 720 })
+          : lineChart(series, { title: 'Revenue trend', fmt: kfmt, W: 720, mark: todayIdx >= 0 ? todayIdx : null }),
+        h('div', { class: 'chart-key' }, (hourly ? [{ name: 'Today', color: PAL[0] }, { name: 'Same weekday last week', color: '#9aa2c4' }] : series).map(x => h('span', {}, h('i', { style: `background:${x.color}` }), x.name)))),
       h('section', { class: 'card chart-card' }, h('h3', {}, 'Daily target'),
-        dt > 0 ? [h('div', { class: 'sub' }, `Today ${money(todayRev, 0)} of ${money(dt, 0)}`), ring(todayRev, dt, { sub: 'of today’s target' }), h('p', { class: 'hint', style: 'text-align:center' }, `Target met on ${metDays} of the last ${days.length} days`)] : h('p', { class: 'hint' }, 'No salon target is set (Setup → Targets).'))));
+        dt > 0 ? [h('div', { class: 'sub' }, `Today ${money(todayRev, 0)} of ${money(dt, 0)}`), ring(todayRev, dt, { sub: 'of today’s target' }), h('p', { class: 'hint', style: 'text-align:center' }, (days.length > 1 ? `Target met on ${metDays} of the last ${days.length} days` : ''))] : h('p', { class: 'hint' }, 'No salon target is set (Setup → Targets).'))));
 
     const maxT = Math.max(...(cur.by_tech || []).map(t => Number(t.revenue)), 0);
     const row3 = [
-      h('section', { class: 'card chart-card' }, h('h3', {}, 'Revenue by technician'), h('div', { class: 'sub' }, `${from} to ${today}`), hBars((cur.by_tech || []).map(t => ({ label: t.name, value: Number(t.revenue) })), { fmt: v => money(v, 0), title: 'Revenue by technician', W: 340 })),
+      h('section', { class: 'card chart-card' }, h('h3', {}, 'Revenue by technician'), h('div', { class: 'sub' }, `${S.span ? `${from} to ${today}` : 'Today'} · tick = daily target${S.span ? ' × days rostered' : ''}`), hBarsTarget((cur.by_tech || []).map(t => ({ label: t.name, value: Number(t.revenue), target: Number(t.target || 0) })), { fmt: v => money(v, 0), title: 'Revenue by technician against target', W: 340 })),
       xc ? h('section', { class: 'card chart-card' }, h('h3', {}, 'Revenue by category'), h('div', { class: 'sub' }, 'Share of the period'), donut((xc.categories || []).map(c => ({ label: c.name, value: Number(c.revenue) })), { fmt: v => money(v, 0), title: 'Revenue by category', W: 330 })) : null,
       h('section', { class: 'card chart-card' }, h('h3', {}, 'How customers paid'), h('div', { class: 'sub' }, 'Includes VAT'), stackBar((cur.payments || []).map(p => ({ label: p.method, value: Number(p.amount) })), { fmt: v => money(v, 0), title: 'Payment methods' }),
         xc ? [h('h3', { style: 'margin-top:1rem' }, 'Bookings by status'), h('div', { class: 'sub' }, 'All bookings in the period'), stackBar((xc.status || []).map(x => ({ label: x.status, value: x.n, color: { Completed: '#1f8f5c', Cancelled: '#b0b4c4', 'No Show': '#7a7f93' }[x.status] || PAL[2] })), { title: 'Bookings by status' })] : null)];
@@ -109,7 +112,7 @@ export async function mount(root) {
 
   async function money_blocks() {
     if (role !== 'technician') return frontBlocks();
-    const today = todayKey(), from = addDays(today, -(S.span - 1)), mStart = today.slice(0, 8) + '01';
+    const today = todayKey(), from = addDays(today, -((S.span || 1) - 1)), mStart = today.slice(0, 8) + '01';
     const wide = from < mStart ? from : mStart;
     const [data, com] = await Promise.all([dashboardData(wide, today), commissionDays(mStart, today)]);
     const days = data.days || [];
@@ -164,7 +167,7 @@ export async function mount(root) {
       const [o, ap, so] = await Promise.all([ops(), approvals(), signoffs()]);
       let blocks = []; let moneyError = null;
       try { blocks = await money_blocks(); } catch (e) { moneyError = e; }
-      range.replaceChildren(...[7, 14, 30].map(n => h('button', { class: `seg${S.span === n ? ' active' : ''}`, type: 'button', onclick: () => { S.span = n; load(); } }, `${n} days`)), ...(role === 'technician' ? [] : [h('button', { class: `seg${S.cmp ? ' active' : ''}`, type: 'button', title: 'Compare with the previous period', onclick: () => { S.cmp = !S.cmp; load(); } }, 'Compare')]));
+      range.replaceChildren(...[0, 7, 14, 30].map(n => h('button', { class: `seg${S.span === n ? ' active' : ''}`, type: 'button', onclick: () => { S.span = n; load(); } }, n ? `${n} days` : 'Today')), ...(role === 'technician' ? [] : [h('button', { class: `seg${S.cmp ? ' active' : ''}`, type: 'button', title: 'Compare with the previous period', onclick: () => { S.cmp = !S.cmp; load(); } }, 'Compare')]));
       const opsBlock = role === 'owner' ? null : [
         h('div', { class: 'stat-grid' }, o.stats.map(([k, v]) => h('div', { class: 'stat' }, h('strong', {}, String(v)), h('span', {}, k)))),
         h('h3', {}, 'Coming up today'),

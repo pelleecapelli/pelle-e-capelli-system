@@ -46,6 +46,25 @@ export function hBars(items, { fmt = v => String(Math.round(v)), title = '', W =
   return svg;
 }
 
+
+// Horizontal bars with a tick at each item's target. items: [{label, value, target}]
+export function hBarsTarget(items, { fmt = v => String(Math.round(v)), title = '', W = 420 } = {}) {
+  const row = 34, L = 70, R = 118, H = Math.max(items.length, 1) * row + 8;
+  const max = Math.max(...items.flatMap(i => [i.value, i.target || 0]), 0) || 1, iw = W - L - R;
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', style: `max-width:${W}px`, role: 'img', 'aria-label': title || 'Bars against target', preserveAspectRatio: 'xMidYMid meet' });
+  items.forEach((it, i) => {
+    const y = 4 + i * row, w = Math.max((it.value / max) * iw, it.value > 0 ? 2 : 0), has = it.target > 0, pct = has ? Math.round((it.value / it.target) * 100) : null;
+    const name = it.label.length > 10 ? it.label.slice(0, 9) + '…' : it.label;
+    svg.append(s('g', { class: 'mark' }, s('title', {}, has ? `${it.label}: ${fmt(it.value)} of ${fmt(it.target)} target (${pct}%)` : `${it.label}: ${fmt(it.value)} (no target set)`),
+      s('text', { x: L - 8, y: y + 18, class: 'lbl', 'text-anchor': 'end' }, name),
+      s('rect', { x: L, y: y + 5, width: w, height: 16, rx: 3, class: 'cbar' }),
+      has ? s('line', { x1: L + (it.target / max) * iw, x2: L + (it.target / max) * iw, y1: y, y2: y + 26, class: 'ttick' }) : null,
+      s('text', { x: W - R + 10, y: y + 13, class: 'val' }, fmt(it.value)),
+      s('text', { x: W - R + 10, y: y + 26, class: 'tick' }, has ? `${pct}% of target` : 'no target set')));
+  });
+  return svg;
+}
+
 // Progress toward a daily quota or target
 export function meter(value, goal) {
   const pct = goal > 0 ? Math.min(value / goal, 1) : 0;
