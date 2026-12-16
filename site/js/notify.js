@@ -6,7 +6,7 @@ import { icon } from './icons.js?v=202612161621';
 
 const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 const soundOn = () => ls.get('pc_notify_sound') !== 'off';
-const TAG_ICON = { approve: '✋', signoff: '✍️', extra: '➕', price: '💲', ready: '✅', note: '📝', reminder: '⏰' };
+const TAG_ICON = { approve: '✋', signoff: '✍️', extra: '➕', price: '💲', ready: '✅', note: '📝', reminder: '⏰', assign: '🔀' };
 
 let items = [], timer = null, chan = null, tickTimer = null, baseTitle = document.title, audio = null, firstLoad = true;
 
