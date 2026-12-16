@@ -1,8 +1,8 @@
-import { state, daySummary, dayInvoiceIssues, closeDay, reopenDay, fetchClose, salonName, logoUrl } from '../store.js?v=202612161656';
-import { h, toast, errMsg, money, confirmDialog, askDialog, openModal } from '../ui.js?v=202612161656';
-import { downloadXlsx } from '../xlsx.js?v=202612161656';
-import { CONFIG } from '../config.js?v=202612161656';
-import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612161656';
+import { state, daySummary, dayInvoiceIssues, closeDay, reopenDay, fetchClose, salonName, logoUrl } from '../store.js?v=202612161657';
+import { h, toast, errMsg, money, confirmDialog, askDialog, openModal } from '../ui.js?v=202612161657';
+import { downloadXlsx } from '../xlsx.js?v=202612161657';
+import { CONFIG } from '../config.js?v=202612161657';
+import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612161657';
 
 const num = v => Number(v || 0);
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
@@ -58,20 +58,6 @@ export async function mount(root, { arg } = {}) {
       h('thead', {}, h('tr', {}, head.map((t, i) => h('th', { class: i >= numFrom ? 'n' : '' }, t)))), h('tbody', {}, body), foot ? h('tfoot', {}, foot) : null);
     const tr = (cells, numFrom = 1) => h('tr', {}, cells.map((c, i) => h('td', { class: i >= numFrom ? 'n' : '' }, c)));
     const none = n => [h('tr', {}, h('td', { colspan: n, class: 'rp-muted' }, 'None'))];
-    // Commission: a summary card that opens the full table (the list can grow without changing the page layout)
-    const commissionCard = s => {
-      const list = s.commission || [], total = sum(list, c => c.commission), reached = list.filter(c => c.met).length;
-      const details = () => openModal(`Commission · ${fmtDayLong(S.day)}`, h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' },
-        h('thead', {}, h('tr', {}, h('th', {}, 'Technician'), h('th', { class: 'num' }, 'Revenue'), h('th', {}, 'Quota'), h('th', { class: 'num' }, 'Commission'))),
-        h('tbody', {}, list.length ? list.map(c => h('tr', {}, h('td', {}, c.technician), h('td', { class: 'num' }, money(c.revenue)),
-          h('td', {}, c.met ? h('span', { class: 'pill ok' }, 'quota reached') : h('span', { class: 'pill' }, 'below quota')), h('td', { class: 'num' }, money(c.commission)))) : [h('tr', {}, h('td', { class: 'muted' }, 'No completed work'))]),
-        list.length ? h('tfoot', {}, h('tr', {}, h('td', {}, h('strong', {}, 'Total')), h('td'), h('td'), h('td', { class: 'num' }, h('strong', {}, money(total))))) : null)),
-        [{ label: 'Close', onClick: c => c() }]);
-      return h('section', { class: 'card comm-card', role: 'button', tabindex: '0', onclick: details, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); details(); } } },
-        h('h3', {}, 'Commission'),
-        h('div', { class: 'comm-mid' }, h('div', { class: 'comm-total' }, money(total)), h('div', { class: 'muted' }, list.length ? `${list.length} technician${list.length === 1 ? '' : 's'} · ${reached} reached quota` : 'No completed work')),
-        h('div', { class: 'comm-foot' }, h('span', {}, 'View details'), h('span', {}, '›')));
-    };
     const sales = sum(s.jobs, j => j.total), vat = sum(s.jobs, j => j.vat), net = sales - vat;
     const stamp = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Dubai', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     const foot = `${salonName()} · Daily Close Report · ${S.day}`.replace(/["\\]/g, '');
@@ -131,6 +117,20 @@ export async function mount(root, { arg } = {}) {
           h('td', {}, h('span', { class: 'warn-pill' }, i.kind === 'missing' ? 'Invoice missing' : `POS total differs: ${money(i.pos_total)} vs ${money(i.card_total)}`)),
           h('td', { class: 'no-print' }, !closed && front ? h('a', { class: 'btn small', href: `#/jobcards/${i.booking_id}` }, i.kind === 'missing' ? 'Add invoice' : 'Review') : null)))))),
       closed ? null : h('p', { class: 'hint' }, 'A missing invoice stops the day from closing. A total that differs needs a note, then the day can close.')));
+    // Commission: a summary card that opens the full table (the list can grow without changing the page layout)
+    const commissionCard = s => {
+      const list = s.commission || [], total = sum(list, c => c.commission), reached = list.filter(c => c.met).length;
+      const details = () => openModal(`Commission · ${fmtDayLong(S.day)}`, h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' },
+        h('thead', {}, h('tr', {}, h('th', {}, 'Technician'), h('th', { class: 'num' }, 'Revenue'), h('th', {}, 'Quota'), h('th', { class: 'num' }, 'Commission'))),
+        h('tbody', {}, list.length ? list.map(c => h('tr', {}, h('td', {}, c.technician), h('td', { class: 'num' }, money(c.revenue)),
+          h('td', {}, c.met ? h('span', { class: 'pill ok' }, 'quota reached') : h('span', { class: 'pill' }, 'below quota')), h('td', { class: 'num' }, money(c.commission)))) : [h('tr', {}, h('td', { class: 'muted' }, 'No completed work'))]),
+        list.length ? h('tfoot', {}, h('tr', {}, h('td', {}, h('strong', {}, 'Total')), h('td'), h('td'), h('td', { class: 'num' }, h('strong', {}, money(total))))) : null)),
+        [{ label: 'Close', onClick: c => c() }]);
+      return h('section', { class: 'card comm-card', role: 'button', tabindex: '0', onclick: details, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); details(); } } },
+        h('h3', {}, 'Commission'),
+        h('div', { class: 'comm-mid' }, h('div', { class: 'comm-total' }, money(total)), h('div', { class: 'muted' }, list.length ? `${list.length} technician${list.length === 1 ? '' : 's'} · ${reached} reached quota` : 'No completed work')),
+        h('div', { class: 'comm-foot' }, h('span', {}, 'View details'), h('span', {}, '›')));
+    };
     const sales = sum(s.jobs, j => j.total), vat = sum(s.jobs, j => j.vat), net = sales - vat, refunds = sum(s.refunds, r => r.amount);
     blocks.push(
       h('div', { class: 'kpis' },
