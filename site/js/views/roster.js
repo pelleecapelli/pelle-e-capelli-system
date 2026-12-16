@@ -1,7 +1,7 @@
-import { state, fetchStaff, fetchOverrides, fetchBookings, setOverride, worksOn, addAbsence, cancelAbsence } from '../store.js?v=202612161807';
-import { h, toast, errMsg, openModal, setKids } from '../ui.js?v=202612161807';
-import { attentionBox, loadAttention } from '../absence.js?v=202612161807';
-import { todayKey, addDays, weekdayOf, startOfWeek, fmtDay, dayRange, timeKey, dateKey } from '../logic.js?v=202612161807';
+import { state, fetchStaff, fetchOverrides, fetchBookings, setOverride, worksOn, addAbsence, cancelAbsence } from '../store.js?v=202612161810';
+import { h, toast, errMsg, openModal, setKids } from '../ui.js?v=202612161810';
+import { attentionBox, loadAttention } from '../absence.js?v=202612161810';
+import { todayKey, addDays, weekdayOf, startOfWeek, fmtDay, dayRange, timeKey, dateKey } from '../logic.js?v=202612161810';
 
 // Roster: who works on which day. Click a cell to switch one day to Off (or Working) without touching the weekly pattern.
 export async function mount(root) {
@@ -10,7 +10,7 @@ export async function mount(root) {
   const grid = h('div', { class: 'table-wrap' });
   const attn = h('div', {});
   async function drawAttention() { setKids(attn, attentionBox(await loadAttention(), async () => { await load(); }) || ''); }
-  const label = h('strong', {});
+  const label = h('strong', { class: 'jc-datelabel' });
   const days = () => Array.from({ length: 7 }, (_, i) => addDays(S.week, i));
 
   async function load() {

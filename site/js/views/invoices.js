@@ -1,9 +1,9 @@
 // Invoices page: every tax invoice and credit note, searchable, with totals and Export Excel.
-import { sb } from '../store.js?v=202612161807';
-import { h, toast, errMsg, money, setKids, pager, pageSlice } from '../ui.js?v=202612161807';
-import { todayKey, addDays, fmtDateTime } from '../logic.js?v=202612161807';
-import { printInvoice } from '../invoicedoc.js?v=202612161807';
-import { downloadSheet } from '../xlsx.js?v=202612161807';
+import { sb } from '../store.js?v=202612161810';
+import { h, toast, errMsg, money, setKids, pager, pageSlice } from '../ui.js?v=202612161810';
+import { todayKey, addDays, fmtDateTime } from '../logic.js?v=202612161810';
+import { printInvoice } from '../invoicedoc.js?v=202612161810';
+import { downloadSheet } from '../xlsx.js?v=202612161810';
 
 const n2 = v => Number(v || 0);
 const dayStart = d => `${d}T00:00:00+04:00`;
@@ -69,8 +69,8 @@ export async function mount(root) {
   const to = h('input', { type: 'date', value: S.to, onchange: () => { S.to = to.value || S.to; S.page = 1; run(); } });
   const kind = h('select', { onchange: () => { S.kind = kind.value; S.page = 1; draw(); } }, [['all', 'All documents'], ['invoice', 'Invoices'], ['credit_note', 'Credit notes']].map(([v, l]) => h('option', { value: v }, l)));
   const run = () => load().catch(e => setKids(body, h('p', { class: 'hint error' }, errMsg(e))));
-  root.replaceChildren(h('h2', { class: 'view-title' }, 'Invoices'),
-    h('div', { class: 'row gap wrap' }, search, from, h('span', { class: 'muted' }, 'to'), to, kind, h('span', { style: 'flex:1' }), h('button', { class: 'btn', onclick: exportExcel }, 'Export Excel')),
+  root.replaceChildren(h('div', { class: 'inv-head' }, h('h2', { class: 'view-title' }, 'Invoices'), h('button', { class: 'btn only-phone', onclick: exportExcel }, 'Export Excel')),
+    h('div', { class: 'row gap wrap inv-tools' }, search, from, h('span', { class: 'muted' }, 'to'), to, kind, h('span', { style: 'flex:1' }), h('button', { class: 'btn only-desk', onclick: exportExcel }, 'Export Excel')),
     kpis, body);
   await run();
   return { refresh: run };

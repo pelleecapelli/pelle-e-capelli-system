@@ -875,3 +875,64 @@ html, body { overscroll-behavior-y: none; }
   .cal-viewseg .seg { padding: .45rem .7rem; } .cal-viewseg .seg-txt { display: none; } .cal-viewseg .seg-ico { display: inline-flex; } .cal-viewseg .ico { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .perf-head { flex-direction: column; align-items: stretch; gap: .2rem; } .perf-head h3 { margin: .2rem 0 0; } .perf-head .phone-pick { margin-top: 0; }
 }
+
+/* PHONE LAYOUTS (all inside the phone breakpoint; the full-size view is unchanged) */
+.cal-daterow, .cal-filterrow { display: contents; } .only-phone { display: none; }
+.inv-head { display: contents; }
+@media (max-width: 820px) {
+  .only-phone { display: inline-flex; } .only-desk { display: none !important; }
+  .view-title { margin-bottom: .35rem; }
+
+  /* Calendar: Day/Week under the date picker at the same width; technician + cancelled stretched; legend on one row */
+  .cal-navrow input[type=date] { flex: 0 0 112px; width: 112px; }
+  .cal-navrow { justify-content: space-between; }
+  .cal-daterow { display: flex; align-items: center; gap: .5rem; flex: 1 1 100%; }
+  .cal-daterow .cal-label { flex: 1 1 auto; min-width: 0; font-size: .85rem; }
+  .cal-modeseg { flex: 0 0 112px; width: 112px; display: flex; } .cal-modeseg .seg { flex: 1; justify-content: center; padding: .3rem .2rem; }
+  .cal-filterrow { display: flex; gap: .5rem; flex: 1 1 100%; align-items: stretch; }
+  .cal-filterrow select { flex: 1 1 0; min-width: 0; width: auto; min-height: 42px; }
+  .cal-filterrow .check { flex: 1 1 0; min-width: 0; justify-content: center; border: 1px solid #d6d1c4; border-radius: 10px; background: #fff; min-height: 42px; padding: 0 .5rem; white-space: nowrap; }
+  .legend { display: grid !important; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+  .legend .badge { font-size: .6rem; padding: .2rem .15rem; text-align: center; white-space: nowrap; justify-content: center; }
+  .legend .muted { grid-column: 1 / -1; }
+
+  /* Job cards and Roster: the date sits right under the title; navigation (and the action) on one row */
+  .jc-nav { flex-wrap: wrap; align-items: center; gap: .4rem; }
+  .jc-nav > .jc-datelabel { order: -1; flex: 1 1 100%; margin: 0 0 .1rem; }
+  .jc-bar .jc-nav input[type=date] { flex: 1 1 0; min-width: 0; width: auto; }
+  .jc-bar .jc-nav .btn { flex: 0 0 auto; padding-left: .7rem; padding-right: .7rem; }
+
+  /* Customers: search and sort as wide as the tiles above */
+  .cust-tools { flex-direction: column; align-items: stretch; }
+  .cust-tools > * { width: 100% !important; max-width: none !important; flex: 0 0 auto; min-height: 0; }
+  .cust-tools input, .cust-tools select { min-height: 44px; width: 100%; box-sizing: border-box; }
+
+  /* Team & tips: dates side by side, the period toggle full width below them */
+  .team-controls { gap: .5rem; align-items: center; }
+  .team-controls > div[style] { width: auto !important; flex: 1 1 0; min-width: 0; order: 0; }
+  .team-controls > div[style] input { width: 100%; box-sizing: border-box; min-height: 44px; }
+  .team-controls > .range { order: 1; flex: 1 1 100%; display: flex; }
+  .team-controls > .range .seg { flex: 1 1 0; justify-content: center; padding-left: .2rem; padding-right: .2rem; }
+
+  /* Invoices: Export next to the title; search full width; the rest spread evenly */
+  .inv-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  .inv-head .view-title { margin: 0; }
+  .inv-tools { gap: .5rem; align-items: center; }
+  .inv-tools input[type=search], .inv-tools select { flex: 1 1 100%; min-width: 0 !important; width: 100%; min-height: 44px; }
+  .inv-tools input[type=date] { flex: 1 1 0; min-width: 0; min-height: 44px; }
+  .inv-tools > span { flex: 0 0 auto; }
+
+  /* Reports: download buttons on the title line; Show and the report pickers full width; dates side by side */
+  .rep-head { flex-wrap: nowrap; align-items: flex-start; }
+  .rep-head > div:first-child { flex: 1 1 auto; min-width: 0; }
+  .rep-dl { flex-wrap: nowrap !important; flex: 0 0 auto; gap: .35rem !important; } .rep-dl .btn { padding: .35rem .6rem; } .dl-long { display: none; }
+  .rep-pick { width: 100%; min-height: 44px; }
+  .cal-toolbar > .row input[type=date] { flex: 1 1 0; min-width: 0; min-height: 44px; }
+
+  /* Setup: menu pills on one row, Salon pills half each, service buttons share the width */
+  .pill-groups { display: block; } .pill-group { width: 100%; margin-bottom: .6rem; }
+  .pill-group .pill-row { display: flex; flex-wrap: nowrap; width: 100%; box-sizing: border-box; }
+  .pill-group .pill-row .seg { flex: 1 1 0; min-width: 0; padding: .3rem .1rem; font-size: .68rem; white-space: nowrap; justify-content: center; }
+  .pill-group:last-child .pill-row .seg { font-size: .9rem; }
+  .svc-actions { display: flex; flex-wrap: nowrap !important; width: 100%; gap: .4rem; } .svc-actions > * { flex: 1 1 0; min-width: 0; justify-content: center; padding-left: .2rem; padding-right: .2rem; white-space: nowrap; }
+}

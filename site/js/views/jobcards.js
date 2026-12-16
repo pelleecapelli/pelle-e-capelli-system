@@ -1,11 +1,11 @@
 import {
   state, lineAbsent, worksOn, frontMarkTechDone, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, addInvoice, reopenBooking, requestRefund, decideRefund, reassignLine, splitLine,
-} from '../store.js?v=202612161807';
-import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612161807';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612161807';
-import { printInvoice, shareInvoice, canShareFiles } from '../invoicedoc.js?v=202612161807';
-import { pickService } from '../picker.js?v=202612161807';
+} from '../store.js?v=202612161810';
+import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612161810';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612161810';
+import { printInvoice, shareInvoice, canShareFiles } from '../invoicedoc.js?v=202612161810';
+import { pickService } from '../picker.js?v=202612161810';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -18,7 +18,7 @@ async function list(root) {
   const S = { date: todayKey(), term: '', rows: [], filter: 'All', tech: 'all', notes: new Set() };
   const chips = h('div', { class: 'jc-chips', role: 'tablist' });
   const box = h('div', { class: 'jc-list' });
-  const label = h('strong', { class: 'jc-date' });
+  const label = h('strong', { class: 'jc-date jc-datelabel' });
   async function load() {
     try {
       if (S.term.length >= 2) S.rows = await searchBookings(S.term);

@@ -1,10 +1,10 @@
-import { state, fetchBookings, isFrontDesk, techName, worksOn, lineAbsent } from '../store.js?v=202612161807';
-import { icon } from '../icons.js?v=202612161807';
-import { h, toast, errMsg, money, statusBadge, setKids, debounce } from '../ui.js?v=202612161807';
+import { state, fetchBookings, isFrontDesk, techName, worksOn, lineAbsent } from '../store.js?v=202612161810';
+import { icon } from '../icons.js?v=202612161810';
+import { h, toast, errMsg, money, statusBadge, setKids, debounce } from '../ui.js?v=202612161810';
 import {
   todayKey, addDays, startOfWeek, dayRange, fmtDay, timeKey, minutesOf, minutesToTime, weekdayOf,
   layoutLanes, dateKey, WEEKDAYS, jobTotals,
-} from '../logic.js?v=202612161807';
+} from '../logic.js?v=202612161810';
 
 const PPM = 1.5; // pixels per minute (45px per half hour)
 
@@ -196,10 +196,10 @@ export async function mount(root) {
           h('button', { class: 'btn', onclick: () => go(-1), 'aria-label': 'Previous' }, '‹'),
           h('button', { class: 'btn', onclick: () => { S.date = todayKey(); syncControls(); load(); } }, 'Today'),
           h('button', { class: 'btn', onclick: () => go(1), 'aria-label': 'Next' }, '›'),
-          dateInput), label,
-        h('div', { class: 'segmented' }, modeBtns),
-        front ? techSel : null,
-        h('label', { class: 'check' }, inactiveChk, ' Show cancelled'))),
+          dateInput),
+        h('div', { class: 'cal-daterow' }, label, h('div', { class: 'segmented cal-modeseg' }, modeBtns)),
+        h('div', { class: 'cal-filterrow' }, front ? techSel : null,
+          h('label', { class: 'check' }, inactiveChk, ' Show cancelled')))),
     legend, listBar, listBox,
     grid);
 

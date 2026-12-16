@@ -1,7 +1,7 @@
-import { state, techName, commissionDays, receptionBonusDays, fetchTipsOwed, fetchPayouts, payOutTips, signoffPayout } from '../store.js?v=202612161807';
-import { downloadXlsx } from '../xlsx.js?v=202612161807';
-import { h, toast, errMsg, money, confirmDialog, openModal } from '../ui.js?v=202612161807';
-import { todayKey, addDays, startOfWeek, fmtDay, fmtDateTime } from '../logic.js?v=202612161807';
+import { state, techName, commissionDays, receptionBonusDays, fetchTipsOwed, fetchPayouts, payOutTips, signoffPayout } from '../store.js?v=202612161810';
+import { downloadXlsx } from '../xlsx.js?v=202612161810';
+import { h, toast, errMsg, money, confirmDialog, openModal } from '../ui.js?v=202612161810';
+import { todayKey, addDays, startOfWeek, fmtDay, fmtDateTime } from '../logic.js?v=202612161810';
 
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 
@@ -10,7 +10,7 @@ export async function mount(root) {
   const role = state.profile.role, front = ['reception', 'manager'].includes(role), signer = ['owner', 'manager'].includes(role);
   const S = { preset: 'week', from: startOfWeek(todayKey()), to: todayKey() };
   const out = h('div', { class: 'stack' });
-  const controls = h('div', { class: 'row gap wrap no-print' });
+  const controls = h('div', { class: 'row gap wrap no-print team-controls' });
 
   function setPreset(p) {
     const t = todayKey(); S.preset = p;

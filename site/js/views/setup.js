@@ -1,10 +1,10 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
-  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin, backupMessage, BACKUP_ASK, BACKUP_CANCELLED, applyLogo, deleteService, setServiceActive, runBackup, lastBackup, dbPatchLevel, fetchPatchLog, REQUIRED_PATCH } from '../store.js?v=202612161807';
-import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612161807';
-import { WEEKDAYS, todayKey, bigPriceChanges } from '../logic.js?v=202612161807';
-import { downloadSheet, readXlsx } from '../xlsx.js?v=202612161807';
-import { parseServiceRows, SVC_COLS } from '../svcimport.js?v=202612161807';
+  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin, backupMessage, BACKUP_ASK, BACKUP_CANCELLED, applyLogo, deleteService, setServiceActive, runBackup, lastBackup, dbPatchLevel, fetchPatchLog, REQUIRED_PATCH } from '../store.js?v=202612161810';
+import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612161810';
+import { WEEKDAYS, todayKey, bigPriceChanges } from '../logic.js?v=202612161810';
+import { downloadSheet, readXlsx } from '../xlsx.js?v=202612161810';
+import { parseServiceRows, SVC_COLS } from '../svcimport.js?v=202612161810';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));
@@ -115,7 +115,7 @@ export async function mount(root) {
     const fileIn = h('input', { type: 'file', accept: '.xlsx', hidden: true, onchange: () => { const f = fileIn.files[0]; fileIn.value = ''; if (f) importServices(f); } });
     const search = h('input', { type: 'search', placeholder: 'Search services…', 'aria-label': 'Search services', value: svcTerm, oninput: e => { svcTerm = e.target.value; draw(); } });
     draw();
-    return h('section', { class: 'card' }, h('div', { class: 'row gap spread wrap' }, h('h3', {}, `Services (${state.services.length})`), h('div', { class: 'row gap wrap' }, h('button', { class: 'btn small', type: 'button', onclick: exportServices }, 'Export Excel'), canEdit ? h('button', { class: 'btn small', type: 'button', onclick: () => fileIn.click() }, 'Import Excel') : null, addBtn('+ New service', () => serviceDialog()))),
+    return h('section', { class: 'card' }, h('div', { class: 'row gap spread wrap' }, h('h3', {}, `Services (${state.services.length})`), h('div', { class: 'row gap wrap svc-actions' }, h('button', { class: 'btn small', type: 'button', onclick: exportServices }, 'Export Excel'), canEdit ? h('button', { class: 'btn small', type: 'button', onclick: () => fileIn.click() }, 'Import Excel') : null, addBtn('+ New service', () => serviceDialog()))),
       fileIn,
       search, chips, body);
   }
