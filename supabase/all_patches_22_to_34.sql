@@ -1242,6 +1242,8 @@ begin
   n.proposed_price := null; n.proposed_reason := null; n.proposed_at := null;
   n.created_at := now();
   insert into booking_lines select (n).*;
+  -- a trigger marks every new "from" line as 'final price not set'. Both shares are agreed prices.
+  update booking_lines set price_confirmed = true, price_reason = n.price_reason, price_changed_by = auth.uid(), price_changed_at = now() where id = n.id returning * into n;
 
   update booking_lines set price = p_price_mine, price_confirmed = true, price_reason = 'Split with ' || t.name,
          price_changed_by = auth.uid(), price_changed_at = now(), proposed_price = null, proposed_reason = null, proposed_at = null
