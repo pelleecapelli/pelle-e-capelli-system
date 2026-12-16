@@ -1,8 +1,8 @@
-import { state, reportData, commissionDays, receptionBonusDays, exceptionsReport, salonName } from '../store.js?v=202612161732';
-import { h, toast, errMsg, setKids } from '../ui.js?v=202612161732';
-import { todayKey, addDays, startOfWeek, fmtDay } from '../logic.js?v=202612161732';
-import { printDoc } from '../printdoc.js?v=202612161732';
-import { downloadXlsx } from '../xlsx.js?v=202612161732';
+import { state, reportData, commissionDays, receptionBonusDays, exceptionsReport, salonName } from '../store.js?v=202612161737';
+import { h, toast, errMsg, setKids } from '../ui.js?v=202612161737';
+import { todayKey, addDays, startOfWeek, fmtDay } from '../logic.js?v=202612161737';
+import { printDoc } from '../printdoc.js?v=202612161737';
+import { downloadXlsx } from '../xlsx.js?v=202612161737';
 
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 const num = v => Number(v || 0);
