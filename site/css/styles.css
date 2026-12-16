@@ -810,7 +810,7 @@ td.acts .btn, td.acts button { margin: .1rem .15rem; }
 /* PHONE MENU: the slide-out menu sits in front of the header; no page bounce while it is open */
 html, body { overscroll-behavior-y: none; }
 @media (max-width: 820px) {
-  .side { z-index: 70; height: 100dvh; padding-top: env(safe-area-inset-top); overscroll-behavior: contain; }
+  .side { z-index: 70; overscroll-behavior: contain; }
   .shell.open .backdrop { z-index: 65; }
   body:has(.shell.open) { overflow: hidden; touch-action: none; }
   body:has(.shell.open) .side { touch-action: pan-y; }
@@ -833,11 +833,16 @@ html, body { overscroll-behavior-y: none; }
 }
 @media (max-width: 820px) {
   .hdr-brand { display: flex; }
-  .side-head .side-toggle { display: none; }
-  .side-head { padding-top: calc(.75rem + env(safe-area-inset-top)); }
+  .side-head { display: none; }
 }
 
 /* DASHBOARD: Revenue by hour and Daily target are the same height; the donut stays centred in its card */
 .dash-row.r21 { align-items: stretch; }
 .dash-row.r21 > .card { display: flex; flex-direction: column; }
 .dash-row.r21 > .card:last-child > :last-child { margin-top: auto; margin-bottom: auto; }
+
+@media (min-width: 821px) {
+  .side { top: 0; height: 100vh; }
+  .shell { min-height: 100vh; }
+  .side-head .brand { white-space: nowrap; font-size: .95rem; }
+}
