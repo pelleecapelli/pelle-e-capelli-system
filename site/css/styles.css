@@ -846,3 +846,13 @@ html, body { overscroll-behavior-y: none; }
   .shell { min-height: 100vh; }
   .side-head .brand { white-space: nowrap; font-size: .95rem; }
 }
+
+/* CLOSE THE DAY: Payments received and Commission are always the same height (the taller one sets it) */
+.chart-grid { align-items: stretch; }
+.chart-grid > section.card { display: flex; flex-direction: column; }
+.comm-card { cursor: pointer; } .comm-card:hover { border-color: #b9c3e6; } .comm-card:focus-visible { outline: 2px solid #2f5bd8; outline-offset: 2px; }
+.comm-mid { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: .25rem; padding: .4rem 0; }
+.comm-total { font: 700 1.9rem Georgia, serif; }
+.comm-foot { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line, #e6e8ef); padding-top: .6rem; color: #2f5bd8; font-weight: 600; }
+/* DASHBOARD: every row of cards is equal height; a long list scrolls inside its card instead of stretching the others */
+.dash-row { align-items: stretch; } .dash-row > .card { display: flex; flex-direction: column; min-height: 0; }
