@@ -1,8 +1,8 @@
-import { state, daySummary, dayInvoiceIssues, closeDay, reopenDay, fetchClose, salonName, logoUrl } from '../store.js?v=202612161021';
-import { h, toast, errMsg, money, confirmDialog, askDialog } from '../ui.js?v=202612161021';
-import { downloadXlsx } from '../xlsx.js?v=202612161021';
-import { CONFIG } from '../config.js?v=202612161021';
-import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612161021';
+import { state, daySummary, dayInvoiceIssues, closeDay, reopenDay, fetchClose, salonName, logoUrl } from '../store.js?v=202612161035';
+import { h, toast, errMsg, money, confirmDialog, askDialog } from '../ui.js?v=202612161035';
+import { downloadXlsx } from '../xlsx.js?v=202612161035';
+import { CONFIG } from '../config.js?v=202612161035';
+import { todayKey, addDays, fmtDayLong, timeKey } from '../logic.js?v=202612161035';
 
 const num = v => Number(v || 0);
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
@@ -128,9 +128,9 @@ export async function mount(root, { arg } = {}) {
       h('div', { class: 'chart-grid' },
         h('section', { class: 'card' }, h('h3', {}, 'Payments received'), h('table', { class: 'tbl plain' }, h('tbody', {}, methodRows(s.payments)))),
         h('section', { class: 'card' }, h('h3', {}, 'Commission'), h('table', { class: 'tbl plain' }, h('tbody', {}, s.commission.length ? s.commission.map(c => h('tr', {}, h('td', {}, c.technician), h('td', { class: 'num' }, money(c.revenue)), h('td', {}, c.met ? h('span', { class: 'pill ok' }, 'quota reached') : h('span', { class: 'pill' }, 'below quota')), h('td', { class: 'num' }, money(c.commission)))) : [h('tr', {}, h('td', { class: 'muted' }, 'No completed work'))])))),
-      s.jobs.length ? h('section', { class: 'card' }, h('h3', {}, 'Completed job cards'), h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' },
+      s.jobs.length ? h('section', { class: 'card' }, h('h3', {}, 'Completed job cards'), h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain cl-jobs' },
         h('thead', {}, h('tr', {}, ['Ref', 'Customer', 'Technicians', 'Payment', 'Completed', 'Invoice', 'Total', 'Tips'].map((t, i) => h('th', { class: i >= 6 ? 'num' : '' }, t)))),
-        h('tbody', {}, s.jobs.map(j => h('tr', {}, h('td', {}, j.ref), h('td', {}, j.customer), h('td', {}, j.technicians), h('td', {}, payText(j) || '—'), h('td', {}, hhmm(j.completed_at)), h('td', {}, j.invoice || '—'), h('td', { class: 'num' }, money(j.total)), h('td', { class: 'num' }, tipsOf(j).length ? h('div', {}, tipsOf(j).map(t => h('div', {}, `${t.technician} ${fm(t.amount)}`))) : '—'))))))) : null);
+        h('tbody', {}, s.jobs.map(j => h('tr', {}, h('td', {}, j.ref), h('td', {}, j.customer), h('td', {}, j.technicians), h('td', { class: 'cl-pay' }, payOf(j).length ? payOf(j).map(x => h('div', {}, payOf(j).length === 1 ? x.method : `${x.method} ${fm(x.amount)}`)) : '—'), h('td', {}, hhmm(j.completed_at)), h('td', {}, j.invoice || '—'), h('td', { class: 'num' }, money(j.total)), h('td', { class: 'num' }, tipsOf(j).length ? h('div', {}, tipsOf(j).map(t => h('div', {}, `${t.technician} ${fm(t.amount)}`))) : '—'))))))) : null);
 
     const acts = [
       h('button', { class: 'btn', type: 'button', onclick: exportExcel }, 'Download Excel'),
@@ -153,7 +153,7 @@ export async function mount(root, { arg } = {}) {
       const why = await askDialog({ title: 'Reopen this day', message: 'The saved report is removed and the day can be closed again. This is recorded in the audit log.', label: 'Reason', okLabel: 'Reopen', danger: true }); if (why === null) return;
       try { await reopenDay(S.day, why); toast('Day reopened', 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); }
     } }, 'Reopen'));
-    out.replaceChildren(...blocks, h('div', { class: 'row gap wrap no-print' }, acts), h('p', { class: 'hint no-print' }, 'Download PDF opens your browser’s print window — choose “Save as PDF” as the printer.'));
+    out.replaceChildren(...blocks, h('div', { class: 'row gap wrap no-print cl-float' }, acts), h('p', { class: 'hint no-print' }, 'Download PDF opens your browser’s print window — choose “Save as PDF” as the printer.'));
   }
 
   const go = n => { S.day = addDays(S.day, n); load(); };

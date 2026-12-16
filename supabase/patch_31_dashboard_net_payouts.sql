@@ -85,6 +85,11 @@ begin
   return po;
 end $function$;
 
+-- Payouts that a manager or the owner prepared before Patch 31 are signed off now (new ones are signed automatically)
+update public.tip_payouts po set signed_by = po.created_by, signed_at = now()
+ where po.signed_at is null
+   and exists (select 1 from public.profiles p where p.user_id = po.created_by and p.role in ('manager', 'owner'));
+
 insert into public.patch_log (patch, name) values (31, 'Dashboard revenue as invoiced, manager payouts') on conflict (patch) do nothing;
 
 notify pgrst, 'reload schema';

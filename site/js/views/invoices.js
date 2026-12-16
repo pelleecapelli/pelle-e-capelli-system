@@ -1,9 +1,9 @@
 // Invoices page: every tax invoice and credit note, searchable, with totals and Export Excel.
-import { sb } from '../store.js?v=202612161021';
-import { h, toast, errMsg, money, setKids, pager, pageSlice } from '../ui.js?v=202612161021';
-import { todayKey, addDays, fmtDateTime } from '../logic.js?v=202612161021';
-import { downloadInvoice } from '../invoicedoc.js?v=202612161021';
-import { downloadSheet } from '../xlsx.js?v=202612161021';
+import { sb } from '../store.js?v=202612161035';
+import { h, toast, errMsg, money, setKids, pager, pageSlice } from '../ui.js?v=202612161035';
+import { todayKey, addDays, fmtDateTime } from '../logic.js?v=202612161035';
+import { downloadInvoice } from '../invoicedoc.js?v=202612161035';
+import { downloadSheet } from '../xlsx.js?v=202612161035';
 
 const n2 = v => Number(v || 0);
 const dayStart = d => `${d}T00:00:00+04:00`;
@@ -34,23 +34,23 @@ export async function mount(root) {
     const k = (l, v) => h('div', { class: 'kpi' }, h('span', { class: 'muted' }, l), h('strong', {}, v));
     setKids(kpis, k('Invoices issued', String(inv)), k('Credit notes', String(cn)), k('Net taxable', `AED ${num(tx)}`), k(`Output VAT`, `AED ${num(vat)}`));
     const shown = pageSlice(rows, S);
-    setKids(body, rows.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'tbl' },
+    setKids(body, rows.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'tbl inv-tbl' },
       h('thead', {}, h('tr', {}, ['Number', 'Date', 'Customer', 'Type'].map(t => h('th', {}, t)), ['Taxable', 'VAT', 'Total'].map(t => h('th', { class: 'n' }, t)), h('th', {}))),
       h('tbody', {}, shown.map(d => {
         const cn = d.kind === 'credit_note', vd = voidOf(d), cls = vd ? 'inv-void' : '';
         return h('tr', {},
-          h('td', {}, h('strong', { class: cls }, d.number)),
+          h('td', { class: 'nowrap' }, h('a', { class: `inv-link ${cls}`, href: `#/jobcards/${d.booking_id}`, title: 'Open the job card' }, d.number)),
           h('td', { class: 'nowrap' }, fmtDateTime(d.issued_at)),
-          h('td', {}, nameOf(d), d.data?.bill_to?.company ? h('div', { class: 'muted small' }, d.data.bill_to.company) : null,
-            d.data?.bill_to?.trn ? h('div', { class: 'muted small' }, `TRN ${d.data.bill_to.trn}`) : null,
-            cn ? h('div', { class: 'muted small' }, `Cancels ${d.data.original_number}${d.reason ? ' · ' + d.reason : ''}`) : null,
-            vd ? h('div', { class: 'muted small' }, `Cancelled by ${cancelledBy(d)}`) : null),
+          (() => {
+            const extra = [d.data?.bill_to?.company, d.data?.bill_to?.trn ? `TRN ${d.data.bill_to.trn}` : null,
+              cn ? `Cancels ${d.data.original_number}${d.reason ? ' · ' + d.reason : ''}` : null, vd ? `Cancelled by ${cancelledBy(d)}` : null].filter(Boolean).join(' · ');
+            return h('td', { class: 'inv-cust', title: [nameOf(d), extra].filter(Boolean).join(' — ') }, nameOf(d), extra ? h('span', { class: 'muted small' }, ` · ${extra}`) : null);
+          })(),
           h('td', {}, h('span', { class: `badge ${cn ? 'ds-rejected' : vd ? '' : 'ds-approved'}` }, cn ? 'Credit note' : vd ? 'Cancelled' : 'Invoice')),
           h('td', { class: `n ${cls}` }, num(d.data?.totals?.taxable)), h('td', { class: `n ${cls}` }, num(d.data?.totals?.vat)), h('td', { class: `n ${cls}` }, num(d.total)),
-          h('td', { class: 'nowrap' }, h('a', { class: 'btn small', href: `#/jobcards/${d.booking_id}` }, 'Open'), ' ',
-            h('button', { class: 'btn small', onclick: async () => { try { await downloadInvoice(d); } catch (e) { toast(errMsg(e), 'error'); } } }, 'PDF')));
+          h('td', { class: 'nowrap' }, h('button', { class: 'btn small', onclick: async () => { try { await downloadInvoice(d); } catch (e) { toast(errMsg(e), 'error'); } } }, 'PDF')));
       })))) : h('p', { class: 'hint' }, 'No invoices or credit notes for these filters.'),
-      h('p', { class: 'hint' }, 'Open shows the job card with Print, Save PDF and Send on WhatsApp. Nothing here can be edited or deleted.'));
+      h('p', { class: 'hint' }, 'Click an invoice number to open the job card (Print, Save PDF, Send on WhatsApp). Nothing here can be edited or deleted.'));
     const pg = pager(rows.length, S, draw); if (pg) body.append(pg);
   }
 
