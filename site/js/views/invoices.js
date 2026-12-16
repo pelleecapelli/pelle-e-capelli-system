@@ -2,7 +2,7 @@
 import { sb } from '../store.js?v=202612161045';
 import { h, toast, errMsg, money, setKids, pager, pageSlice } from '../ui.js?v=202612161045';
 import { todayKey, addDays, fmtDateTime } from '../logic.js?v=202612161045';
-import { downloadInvoice } from '../invoicedoc.js?v=202612161045';
+import { printInvoice } from '../invoicedoc.js?v=202612161045';
 import { downloadSheet } from '../xlsx.js?v=202612161045';
 
 const n2 = v => Number(v || 0);
@@ -48,7 +48,7 @@ export async function mount(root) {
           })(),
           h('td', {}, h('span', { class: `badge ${cn ? 'ds-rejected' : vd ? '' : 'ds-approved'}` }, cn ? 'Credit note' : vd ? 'Cancelled' : 'Invoice')),
           h('td', { class: `n ${cls}` }, num(d.data?.totals?.taxable)), h('td', { class: `n ${cls}` }, num(d.data?.totals?.vat)), h('td', { class: `n ${cls}` }, num(d.total)),
-          h('td', { class: 'nowrap' }, h('button', { class: 'btn small', onclick: async () => { try { await downloadInvoice(d); } catch (e) { toast(errMsg(e), 'error'); } } }, 'PDF')));
+          h('td', { class: 'nowrap' }, h('button', { class: 'btn small', onclick: async () => { try { await printInvoice(d); } catch (e) { toast(errMsg(e), 'error'); } } }, 'Print')));
       })))) : h('p', { class: 'hint' }, 'No invoices or credit notes for these filters.'),
       h('p', { class: 'hint' }, 'Click an invoice number to open the job card (Print, Send on WhatsApp). Nothing here can be edited or deleted.'));
     const pg = pager(rows.length, S, draw); if (pg) body.append(pg);
