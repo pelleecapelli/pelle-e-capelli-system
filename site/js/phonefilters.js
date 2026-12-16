@@ -12,7 +12,7 @@ const labelOf = b => {
 function makeSelect(title, buttons, labels, onPick) {
   const sel = document.createElement('select');
   sel.className = 'phone-pick-select'; sel.setAttribute('aria-label', title);
-  buttons.forEach((b, i) => { const o = document.createElement('option'); o.value = String(i); o.textContent = labels ? labels[i] : labelOf(b); if (isOn(b)) o.selected = true; sel.appendChild(o); });
+  (labels || buttons).forEach((_, i) => { const b = buttons[i]; const o = document.createElement('option'); o.value = String(i); o.textContent = labels ? labels[i] : labelOf(b); if (!labels && isOn(b)) o.selected = true; sel.appendChild(o); });
   sel.addEventListener('change', () => (onPick ? onPick(sel.value) : buttons[Number(sel.value)]?.click()));
   const f = document.createElement('label'); f.className = 'phone-pick-field';
   const s = document.createElement('span'); s.textContent = title; f.append(s, sel);
