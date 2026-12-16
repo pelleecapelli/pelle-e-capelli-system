@@ -85,4 +85,6 @@ begin
   return po;
 end $function$;
 
+insert into public.patch_log (patch, name) values (31, 'Dashboard revenue as invoiced, manager payouts') on conflict (patch) do nothing;
+
 notify pgrst, 'reload schema';

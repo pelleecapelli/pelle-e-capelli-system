@@ -80,4 +80,6 @@ end $$;
 revoke all on function public.dashboard_hourly(date) from public, anon;
 grant execute on function public.dashboard_hourly(date) to authenticated;
 
+insert into public.patch_log (patch, name) values (32, 'Dashboard Today view and technician targets') on conflict (patch) do nothing;
+
 notify pgrst, 'reload schema';
