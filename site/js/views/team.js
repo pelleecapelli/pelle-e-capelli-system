@@ -1,7 +1,7 @@
-import { state, techName, commissionDays, receptionBonusDays, fetchTipsOwed, fetchPayouts, payOutTips, signoffPayout } from '../store.js?v=202612161810';
-import { downloadXlsx } from '../xlsx.js?v=202612161810';
-import { h, toast, errMsg, money, confirmDialog, openModal } from '../ui.js?v=202612161810';
-import { todayKey, addDays, startOfWeek, fmtDay, fmtDateTime } from '../logic.js?v=202612161810';
+import { state, techName, commissionDays, receptionBonusDays, fetchTipsOwed, fetchPayouts, payOutTips, signoffPayout } from '../store.js?v=202612161813';
+import { downloadXlsx } from '../xlsx.js?v=202612161813';
+import { h, toast, errMsg, money, confirmDialog, openModal } from '../ui.js?v=202612161813';
+import { todayKey, addDays, startOfWeek, fmtDay, fmtDateTime } from '../logic.js?v=202612161813';
 
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 
