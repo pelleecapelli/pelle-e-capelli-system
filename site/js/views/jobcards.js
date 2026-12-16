@@ -1,11 +1,11 @@
 import {
   state, lineAbsent, frontMarkTechDone, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, addInvoice, reopenBooking, requestRefund, decideRefund, reassignLine,
-} from '../store.js?v=202612161040';
-import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612161040';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612161040';
-import { printInvoice, downloadInvoice, shareInvoice, canShareFiles } from '../invoicedoc.js?v=202612161040';
-import { pickService } from '../picker.js?v=202612161040';
+} from '../store.js?v=202612161043';
+import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612161043';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612161043';
+import { printInvoice, downloadInvoice, shareInvoice, canShareFiles } from '../invoicedoc.js?v=202612161043';
+import { pickService } from '../picker.js?v=202612161043';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -277,7 +277,7 @@ async function detail(root, id) {
       if (!cancelled && !l.confirmed && front && open) acts.push(btn('Confirm', 'small primary', () => act(() => confirmLine(l.id, true), 'Extra confirmed')), btn('Reject', 'small danger-ghost', () => rejectExtra(l)));
       const autoExtra = !cancelled && l.confirmed && l.kind === 'additional' && l.reported_by === 'technician' && !completed;
       if (autoExtra && front) acts.push(btn('Reject', 'small danger-ghost', () => rejectExtra(l)));
-      if (!cancelled && l.confirmed && front && !['Cancelled', 'No Show'].includes(b.status) && (b.status !== 'Completed' || state.profile.role === 'manager')) acts.push(btn('Reassign', 'small', () => reassignDialog(l, b)));
+      if (!cancelled && l.confirmed && front && !['Cancelled', 'No Show', 'Completed'].includes(b.status)) acts.push(btn('Reassign', 'small', () => reassignDialog(l, b)));
       if (!cancelled && l.confirmed && canCancelLine) acts.push(btn('Cancel', 'small danger-ghost', () => cancelLineDialog(l, b)));
       return h('tr', { class: `${cancelled ? 'line-cancelled' : ''}${(autoExtra || (!l.confirmed && !cancelled)) ? ' line-review' : ''}` },
         h('td', {}, `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`, h('div', { class: 'muted small' }, `${l.code}${l.combo_code ? ` · combo ${l.combo_code}` : ''}${l.kind === 'additional' ? ' · extra' : ''}`, l.added_at_arrival ? h('span', { class: 'tag-arrival' }, 'Added at arrival') : null),
