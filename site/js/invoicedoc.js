@@ -1,6 +1,6 @@
 // Tax invoice / tax credit note as a real A4 PDF (selectable text), plus print and WhatsApp sharing.
 // The document is drawn from the frozen snapshot stored with the invoice (invoices.data), never from live data.
-import { waNumber } from './logic.js?v=202612161633';
+import { waNumber } from './logic.js?v=202612161640';
 
 let loading = null;
 function loadJsPdf() {
@@ -25,7 +25,7 @@ const dmy = d => { if (!d) return ''; const x = new Date(String(d).length <= 10 
 // The salon logo set in Setup (a PNG data URL), with its size so it can be drawn without stretching. Null if none.
 async function currentLogo() {
   try {
-    const { logoUrl } = await import('./store.js?v=202612161633');
+    const { logoUrl } = await import('./store.js?v=202612161640');
     const url = logoUrl(); if (!url || typeof Image === 'undefined') return null;
     return await new Promise(res => { const im = new Image(); im.onload = () => res({ data: url, w: im.naturalWidth, h: im.naturalHeight }); im.onerror = () => res(null); im.src = url; });
   } catch { return null; }
