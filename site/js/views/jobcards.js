@@ -1,10 +1,11 @@
 import {
   state, lineAbsent, frontMarkTechDone, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, addInvoice, reopenBooking, requestRefund, decideRefund, reassignLine,
-} from '../store.js?v=202612160050';
-import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612160050';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612160050';
-import { pickService } from '../picker.js?v=202612160050';
+} from '../store.js?v=202612160910';
+import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612160910';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612160910';
+import { printInvoice, downloadInvoice, shareInvoice, canShareFiles } from '../invoicedoc.js?v=202612160910';
+import { pickService } from '../picker.js?v=202612160910';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -79,12 +80,29 @@ async function detail(root, id) {
   const field = (label, el) => h('label', { class: 'field' }, h('span', {}, label), el);
   const payMethods = () => state.settings.payment_methods?.length ? state.settings.payment_methods : ['Cash', 'Card', 'Bank transfer', 'Other'];
   const tipMethods = () => payMethods().filter(m => m !== 'Cash');
-  const S = { invoice: '', posTotal: '', posNA: false, tipMethod: 'Card', tipAmount: '', splitOpen: false, split: {} };
+  const S = { billName: '', billCompany: '', billTrn: '', tipMethod: 'Card', tipAmount: '', splitOpen: false, split: {} };
 
   async function load() {
     try { const [jb, fl, nt] = await Promise.all([fetchJobCard(id), customerFlagForBooking(id), fetchBookingNotes(id).catch(() => [])]); draw(jb, fl, nt || []); } catch (e) { box.replaceChildren(h('p', { class: 'hint error' }, errMsg(e))); }
   }
   async function act(fn, msg) { try { await fn(); if (msg) toast(msg, 'success'); await load(); } catch (e) { toast(errMsg(e), 'error'); } }
+
+  // invoices and credit notes issued for a job card, with Print / Save PDF / WhatsApp for each
+  function invoiceTrail(list, phone) {
+    if (!list.length) return null;
+    const docs = [...list].sort((x, y) => new Date(x.issued_at) - new Date(y.issued_at));
+    const run = (fn, ok) => async () => { try { const r = await fn(); if (ok && r !== 'cancelled') toast(ok, 'success'); } catch (e) { toast(errMsg(e), 'error'); } };
+    return h('div', { class: 'stack' }, h('h4', {}, 'Invoices'), docs.map(d => {
+      const cn = d.kind === 'credit_note', cancelled = !cn && d.credited_by;
+      return h('div', { class: `inv-row${cancelled ? ' inv-void' : ''}` },
+        h('div', { class: 'row gap spread wrap' }, h('strong', {}, `${cn ? 'Credit note' : 'Invoice'} ${d.number}`), h('span', { class: 'muted' }, `${money(d.total)} · ${fmtDateTime(d.issued_at)}`)),
+        cn ? h('div', { class: 'muted small' }, `Cancels ${d.data.original_number}: ${d.reason || ''}`) : (cancelled ? h('div', { class: 'muted small' }, 'Cancelled by a credit note') : null),
+        h('div', { class: 'row gap wrap' },
+          btn('Print', 'small', run(() => printInvoice(d))), btn('Save PDF', 'small', run(() => downloadInvoice(d), 'PDF saved')),
+          btn(canShareFiles() ? 'Share PDF on WhatsApp' : 'Send on WhatsApp', 'small', run(() => shareInvoice(d, phone)))));
+    }), h('p', { class: 'hint' }, 'On a computer, Send on WhatsApp saves the PDF and opens the customer chat: attach the file there.'));
+  }
+
   function addInvoiceDialog(b) {
     const inv = h('input', { type: 'text', placeholder: 'Invoice no. from the POS', autocomplete: 'off' });
     const tot = h('input', { type: 'number', min: 0, step: '0.01', inputmode: 'decimal', placeholder: 'Total on the POS invoice' });
@@ -333,22 +351,22 @@ async function detail(root, id) {
       const markDone = ['Arrived', 'In Progress'].includes(b.status) ? btn('Mark service done myself', 'small', async () => {
         if (await confirmDialog('The technician has not marked this service as done. Mark it done on their behalf? This is recorded in the log.', 'Mark as done')) act(() => setStatus(b.id, 'Service Done'), 'Marked as done');
       }) : null;
-      const inv = h('input', { type: 'text', placeholder: 'Invoice no. from the POS', value: S.invoice, autocomplete: 'off', oninput: () => { S.invoice = inv.value; drawInv(); } });
-      const posTotal = h('input', { type: 'number', min: 0, step: '0.01', inputmode: 'decimal', placeholder: `Total on the POS invoice, card total is ${money(tot.total)}`, value: S.posTotal, oninput: () => { S.posTotal = posTotal.value; drawInv(); } });
-      const posNA = h('input', { type: 'checkbox', checked: S.posNA, onchange: () => { S.posNA = posNA.checked; drawInv(); } });
+      const prior = (b.invoices || []).filter(i => i.kind === 'invoice' && !i.credited_by)[0];     // reopened card: the invoice issued before
+      const bn = h('input', { type: 'text', placeholder: b.customer_name, value: S.billName, oninput: () => { S.billName = bn.value; } });
+      const bc = h('input', { type: 'text', placeholder: 'Only if the customer asks', value: S.billCompany, oninput: () => { S.billCompany = bc.value; } });
+      const bt = h('input', { type: 'text', inputmode: 'numeric', maxlength: 15, placeholder: 'Only if the customer asks', value: S.billTrn, oninput: () => { S.billTrn = bt.value.replace(/\D/g, ''); bt.value = S.billTrn; drawInv(); } });
       const invMsg = h('div', {});
       const invFields = h('div', { class: 'stack' });
-      function invOk() { return S.posNA || (S.invoice.trim() && !invoiceProblem(S.invoice) && S.posTotal !== '' && +S.posTotal >= 0); }
+      const trnOk = !!state.settings.trn;
+      const billBad = () => S.billTrn && S.billTrn.length !== 15;
       function drawInv() {
-        const prob = S.posNA ? '' : invoiceProblem(S.invoice);
-        const diff = !S.posNA && S.posTotal !== '' && Math.abs(+S.posTotal - tot.total) > 0.004;
-        invFields.style.display = S.posNA ? 'none' : '';
-        setKids(invMsg, prob ? h('p', { class: 'hint error' }, prob) : null,
-          diff ? h('p', { class: 'warn-box' }, `The POS total (${money(+S.posTotal)}) is different from the card total (${money(tot.total)}). You can still complete; the card will be flagged for the manager.`) : null,
-          S.posNA ? h('p', { class: 'warn-box' }, 'This card will show "Invoice missing". Add the invoice number later from the card; the day cannot be closed until it is added.') : null);
-        if (typeof doneBtn !== 'undefined') doneBtn.disabled = !ready || !invOk();
+        setKids(invMsg,
+          !trnOk ? h('p', { class: 'warn-box' }, 'The salon TRN is not set. A manager must enter it in Setup before invoices can be issued.') : null,
+          billBad() ? h('p', { class: 'hint error' }, 'The customer TRN must be 15 digits.') : null,
+          prior ? h('p', { class: 'hint' }, `Invoice ${prior.number} was issued before. If nothing changed it stays valid. If amounts changed, a credit note cancels it and a new invoice is issued.`) : null);
+        if (typeof doneBtn !== 'undefined') doneBtn.disabled = !ready || !trnOk || !!billBad();
       }
-      invFields.append(field('Invoice number *', inv), field('POS invoice total (AED) *', posTotal));
+      invFields.append(h('p', { class: 'muted' }, 'Tax invoice for the customer'), field('Invoice to', bn), field('Company name', bc), field('Customer TRN', bt));
       const tipMethod = h('select', { onchange: () => { S.tipMethod = tipMethod.value; } }, tipMethods().map(m => h('option', { value: m, selected: m === S.tipMethod }, m)));
       const tipAmount = h('input', { type: 'number', min: 0, step: '0.01', placeholder: 'Tip amount (card / transfer only)', value: S.tipAmount, style: 'width:200px',
         oninput: () => { S.tipAmount = tipAmount.value; drawSplit(); } });
@@ -366,16 +384,15 @@ async function detail(root, id) {
         setKids(splitBox, h('div', { class: 'row gap wrap' }, ins), h('p', { class: 'hint' }, 'The amounts must add up to the tip. ', h('a', { href: '#', onclick: e => { e.preventDefault(); S.splitOpen = false; drawSplit(); } }, 'Back to proportional')));
       }
       drawSplit();
-      const doneBtn = btn('Complete job card', 'primary', async () => {
-        if (!invOk()) return toast('Enter the invoice number and the POS total, or tick that the POS is not available', 'error');
-        if (!await confirmDialog(`Complete this job card for ${money(tot.total)}? It will be locked.`, 'Complete')) return;
+      const doneBtn = btn('Issue invoice and complete', 'primary', async () => {
+        if (!await confirmDialog(`Issue the tax invoice and complete this job card for ${money(tot.total)}? It will be locked.`, 'Issue invoice')) return;
         const amt = +S.tipAmount || 0;
         const tips = amt > 0 ? [{ method: S.tipMethod, amount: amt, ...(S.splitOpen ? { split: S.split } : {}) }] : [];
-        act(() => completeBooking(b.id, S.posNA ? null : S.invoice.trim(), tips, S.posNA ? null : +S.posTotal, S.posNA), 'Job card completed');
+        act(() => completeBooking(b.id, tips, { name: S.billName.trim(), company: S.billCompany.trim(), trn: S.billTrn }), 'Invoice issued, job card completed');
       }, ready ? {} : { disabled: true });
       completeCard = h('section', { class: 'card' }, h('h3', {}, 'Complete the job card'),
         h('ul', { class: 'checks' }, checks.map(([ok, t], i) => h('li', { class: ok ? 'ok' : 'no' }, `${t} `, i === 0 && !ok ? markDone : null))),
-        invFields, h('label', { class: 'check' }, posNA, ' POS is not available, I will add the invoice later'), invMsg,
+        invFields, invMsg,
         h('div', { class: 'field' }, h('span', {}, 'Tip (optional)'), h('div', { class: 'row gap wrap' }, tipMethod, tipAmount)), splitBox,
         h('p', { class: 'hint' }, 'Cash tips handed straight to the technician are not recorded.'),
         doneBtn);
@@ -396,15 +413,12 @@ async function detail(root, id) {
       }).catch(() => slot.replaceChildren(reopenBtn)); }
       const reopenBtn = btn('Reopen job card', 'small', () => {
         const reason = h('input', { type: 'text', placeholder: 'Reason (required)' });
-        asPrompt('Reopen job card', h('div', { class: 'stack' }, h('p', {}, 'The job card becomes editable again. This is logged.'), reason), 'Reopen',
+        asPrompt('Reopen job card', h('div', { class: 'stack' }, h('p', {}, 'The job card becomes editable again. This is logged. The invoice already issued is NOT cancelled. When you complete the card again, the system compares the bill: if nothing changed the same invoice stays; if amounts changed, a credit note cancels it and a new invoice is issued.'), reason), 'Reopen',
           async () => { if (!reason.value.trim()) throw new Error('Give a reason'); await reopenBooking(b.id, reason.value.trim()); toast('Reopened', 'success'); load(); });
       });
       doneCard = h('section', { class: 'card locked' }, h('h3', {}, '🔒 Completed'),
-        h('p', { class: 'muted' }, `Completed ${b.completed_at ? fmtDateTime(b.completed_at) : ''}${b.external_invoice_no ? ` · Invoice ${b.external_invoice_no}` : ''}${b.pos_total != null ? ` · POS total ${money(b.pos_total)}` : ''}`),
-        b.invoice_pending ? h('div', { class: 'warn-box row gap spread' }, h('span', {}, 'Invoice missing: the POS was not available when this card was completed.'),
-          front ? btn('Add invoice', 'small primary', () => addInvoiceDialog(b)) : null) : null,
-        !b.invoice_pending && b.pos_total != null && Math.abs(Number(b.pos_total) - paid) > 0.004
-          ? h('div', { class: 'warn-box' }, `The POS total (${money(b.pos_total)}) is different from the card total (${money(paid)}). The manager will review it at the day close.`) : null,
+        h('p', { class: 'muted' }, `Completed ${b.completed_at ? fmtDateTime(b.completed_at) : ''}${b.external_invoice_no ? ` · POS invoice ${b.external_invoice_no}` : ''}`),
+        invoiceTrail(b.invoices || [], b.customers?.phone),
         tips.length ? h('div', {}, h('strong', {}, 'Tips: '), tips.map(t => `${techName(t.technician_id)} ${money(t.amount)} (${t.method}${t.status === 'paid' ? ', paid' : ', owed'})`).join(' · ')) : null,
         refunds.length ? h('table', { class: 'tbl' }, h('tbody', {}, refunds.map(r => h('tr', {},
           h('td', {}, `Refund ${money(r.amount)} · ${r.method}`), h('td', { class: 'muted' }, r.reason), h('td', {}, h('span', { class: `badge ds-${r.status === 'requested' ? 'pending' : r.status}` }, r.status)),

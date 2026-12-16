@@ -1,10 +1,10 @@
 import {
   state, saveSettings, saveService, saveTechnician, setTechServices, loadReference, saveArea, saveCombo,
-  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin, backupMessage, BACKUP_ASK, BACKUP_CANCELLED, applyLogo, deleteService, setServiceActive, runBackup, lastBackup, dbPatchLevel, fetchPatchLog, REQUIRED_PATCH } from '../store.js?v=202612160050';
-import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612160050';
-import { WEEKDAYS, todayKey, bigPriceChanges } from '../logic.js?v=202612160050';
-import { downloadSheet, readXlsx } from '../xlsx.js?v=202612160050';
-import { parseServiceRows, SVC_COLS } from '../svcimport.js?v=202612160050';
+  fetchCommissionRules, addCommissionRule, fetchSalonTargets, addSalonTarget, deleteTechnician, setTechnicianActive, fetchStaff, linkTechnicianLogin, backupMessage, BACKUP_ASK, BACKUP_CANCELLED, applyLogo, deleteService, setServiceActive, runBackup, lastBackup, dbPatchLevel, fetchPatchLog, REQUIRED_PATCH } from '../store.js?v=202612160910';
+import { h, toast, errMsg, openModal, money, setKids, priceCell, categoryChips, categoriesOf, confirmDialog } from '../ui.js?v=202612160910';
+import { WEEKDAYS, todayKey, bigPriceChanges } from '../logic.js?v=202612160910';
+import { downloadSheet, readXlsx } from '../xlsx.js?v=202612160910';
+import { parseServiceRows, SVC_COLS } from '../svcimport.js?v=202612160910';
 
 const field = (l, el, hint) => h('label', { class: 'field' }, h('span', {}, l), el, hint ? h('small', { class: 'muted' }, hint) : null);
 const num = (el, d = 0) => (el.value === '' ? d : Number(el.value));
@@ -310,7 +310,7 @@ export async function mount(root) {
   // ---------------- salon ----------------
   function salonTab() {
     const s = state.settings, closed = new Set(s.closed_weekdays || []);
-    const f = { name: h('input', { type: 'text', value: s.salon_name }), trn: h('input', { type: 'text', value: s.trn || '' }), open: h('input', { type: 'time', value: s.open_time.slice(0, 5) }), close: h('input', { type: 'time', value: s.close_time.slice(0, 5) }),
+    const f = { name: h('input', { type: 'text', value: s.salon_name }), trn: h('input', { type: 'text', value: s.trn || '' }), addr: h('input', { type: 'text', value: s.salon_address || '' }), open: h('input', { type: 'time', value: s.open_time.slice(0, 5) }), close: h('input', { type: 'time', value: s.close_time.slice(0, 5) }),
       slot: h('select', {}, [10, 15, 20, 30, 60].map(n => h('option', { value: n, selected: n === s.slot_minutes }, `${n} min`))), buffer: h('input', { type: 'number', min: 0, step: 5, value: s.buffer_minutes }),
       vat: h('input', { type: 'number', min: 0, max: 100, step: '0.1', value: +(Number(s.vat_rate) * 100).toFixed(2) }), cap: h('input', { type: 'number', min: 0, max: 100, step: '1', value: +(Number(s.discount_cap) * 100).toFixed(1) }),
       late: h('input', { type: 'number', min: 0, max: 48, value: s.late_change_hours }), backup: h('select', {}, WEEKDAYS.map((d, i) => h('option', { value: i, selected: i === s.backup_weekday }, d))),
@@ -326,14 +326,14 @@ export async function mount(root) {
         h('span', { class: 'hint' }, 'Set by the government. Existing bookings keep the rate they were created with.'));
     }
     const main = h('section', { class: 'card' }, h('h3', {}, 'Salon settings'), logoBox(),
-      h('div', { class: 'grid3' }, field('Salon name', f.name), field('Tax registration no. (TRN)', f.trn), vatField(), field('Opens', f.open), field('Closes', f.close), field('Booking time step', f.slot),
+      h('div', { class: 'grid3' }, field('Salon name', f.name), field('Tax registration no. (TRN)', f.trn), field('Address on invoices', f.addr), vatField(), field('Opens', f.open), field('Closes', f.close), field('Booking time step', f.slot),
         field('Cleaning buffer between clients (min)', f.buffer), field('Maximum discount (% of subtotal)', f.cap), field('Flag changes within (hours of the start)', f.late), field('Weekly backup reminder on', f.backup)),
       field('Closed days', dayChecks(closed, (i, on) => (on ? closed.add(i) : closed.delete(i)))),
       h('p', { class: 'hint' }, 'Extra services during a visit are added by the technician and always confirmed by reception.'),
       h('label', { class: 'check' }, f.afterDisc, ' Calculate commission after discounts (off = on the price before the discount)'),
       canEdit ? h('button', { class: 'btn primary', type: 'button', onclick: () => {
         if (f.open.value >= f.close.value) { toast('Closing time must be after opening time', 'error'); return; }
-        guard(() => saveSettings({ salon_name: f.name.value.trim() || 'Salon', trn: f.trn.value.trim() || null, open_time: f.open.value, close_time: f.close.value, slot_minutes: num(f.slot, 30), buffer_minutes: Math.max(0, num(f.buffer)),
+        guard(() => saveSettings({ salon_name: f.name.value.trim() || 'Salon', trn: f.trn.value.trim() || null, salon_address: f.addr.value.trim() || 'Khalifa City, Abu Dhabi, United Arab Emirates', open_time: f.open.value, close_time: f.close.value, slot_minutes: num(f.slot, 30), buffer_minutes: Math.max(0, num(f.buffer)),
           vat_rate: Math.max(0, num(f.vat)) / 100, discount_cap: Math.min(1, Math.max(0, num(f.cap)) / 100), late_change_hours: Math.max(0, num(f.late)), backup_weekday: num(f.backup), closed_weekdays: [...closed],
           commission_after_discount: f.afterDisc.checked }), 'Settings saved');
       } }, 'Save settings') : null);
