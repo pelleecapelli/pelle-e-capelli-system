@@ -1,9 +1,9 @@
-import { CONFIG } from './config.js?v=202612161703';
-const BUILD = '202612161703'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612161703';
-import { icon } from './icons.js?v=202612161703';
-import * as notify from './notify.js?v=202612161703';
-import { todayKey, weekdayOf } from './logic.js?v=202612161703';
+import { CONFIG } from './config.js?v=202612161717';
+const BUILD = '202612161717'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612161717';
+import { icon } from './icons.js?v=202612161717';
+import * as notify from './notify.js?v=202612161717';
+import { todayKey, weekdayOf } from './logic.js?v=202612161717';
 
 if (CONFIG.ENV === 'test') {
   document.title = 'TEST · ' + document.title;
@@ -248,6 +248,8 @@ async function route() {
   const my = ++routeSeq;
   const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');
   const ok = allowed();
+  // a technician opening a job-card link (from a notification) lands on that job's summary in My day
+  if (name === 'jobcards' && arg && store.state.profile.role === 'technician') { history.replaceState(null, '', `#/myday/job-${arg}`); return route(); }
   const key = ROUTES[name] && ROUTES[name].roles.includes(store.state.profile.role) ? name : ok[0][0];
   if (key !== name) { history.replaceState(null, '', `#/${key}`); }
   appEl.querySelectorAll('[data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === key));
