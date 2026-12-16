@@ -76,7 +76,7 @@ export async function mount(root) {
           h('tbody', {}, tipTechs.map(id => h('tr', {}, h('td', {}, techName(id)), h('td', { class: 'num' }, h('strong', {}, money(owed.get(id) || 0))), h('td', {}, oldest.has(id) && (owed.get(id) || 0) > 0 ? h('span', { class: ageDays(oldest.get(id)) > 7 ? 'tip-old' : '' }, ageText(oldest.get(id))) : h('span', { class: 'muted' }, '—')), h('td', { class: 'num' }, money(paid.get(id) || 0)),
             h('td', { class: 'num' }, front && (owed.get(id) || 0) > 0 ? h('button', { class: 'btn small primary', type: 'button', onclick: async () => {
               if (!await confirmDialog(`Pay ${techName(id)} ${money(owed.get(id))} in tips? A manager or the owner then signs it off.`, 'Record payout')) return;
-              try { await payOutTips(id); toast('Payout recorded — waiting for sign-off', 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); }
+              try { const po = await payOutTips(id); toast(po && po.signed_at ? 'Payout recorded and signed off' : 'Payout recorded — waiting for sign-off', 'success'); load(); } catch (e) { toast(errMsg(e), 'error'); }
             } }, 'Pay out') : null)))))) : h('p', { class: 'hint' }, 'No tips recorded yet.'),
         payouts.length ? h('div', {}, h('h4', {}, 'Recent payouts'), h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl plain' },
           h('tbody', {}, payouts.map(p => h('tr', {}, h('td', {}, fmtDateTime(p.created_at)), h('td', {}, techName(p.technician_id)), h('td', { class: 'num' }, money(p.amount)),
