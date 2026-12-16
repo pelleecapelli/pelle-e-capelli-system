@@ -1,0 +1,703 @@
+
+-- ===== patch_22_closed_day_guard.sql =====
+-- Patch 22: nothing can be added to a day that has already been closed. Safe to run more than once.
+-- Without this, a card completed or a refund approved after "Close the day" would be missing from the closed snapshot.
+-- To change a closed day, a manager first reopens it (Close the day -> Reopen).
+
+create or replace function public._day_is_closed(p_ts timestamptz)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.daily_closes where day = (p_ts at time zone 'Asia/Dubai')::date)
+$$;
+
+create or replace function public._closed_day_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_ts timestamptz;
+begin
+  if TG_TABLE_NAME = 'bookings' then
+    if TG_OP = 'INSERT' then v_ts := new.start_at;
+    elsif new.start_at is distinct from old.start_at then v_ts := new.start_at;
+    end if;
+    if v_ts is not null and public._day_is_closed(v_ts) then
+      raise exception 'That day is closed. Ask a manager to reopen the day first (Close the day, then Reopen)';
+    end if;
+    if TG_OP = 'UPDATE' and new.status = 'Completed' and old.status <> 'Completed' and public._day_is_closed(now()) then
+      raise exception 'Today is closed, so a job card cannot be completed now. Ask a manager to reopen the day first (Close the day, then Reopen)';
+    end if;
+  elsif TG_TABLE_NAME = 'booking_refunds' then
+    if (TG_OP = 'INSERT' or (new.status = 'approved' and old.status is distinct from 'approved')) and public._day_is_closed(now()) then
+      raise exception 'Today is closed, so a refund cannot be requested or approved now. Ask a manager to reopen the day first (Close the day, then Reopen)';
+    end if;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists trg_closed_day_guard on public.bookings;
+create trigger trg_closed_day_guard before insert or update on public.bookings
+  for each row execute function public._closed_day_guard();
+drop trigger if exists trg_closed_day_guard on public.booking_refunds;
+create trigger trg_closed_day_guard before insert or update on public.booking_refunds
+  for each row execute function public._closed_day_guard();
+
+-- Part 2: signed-out visitors (the anon role) can no longer call any of the database functions.
+-- Each function already refused them from inside, but a locked door is better than a refusal behind an open one.
+-- Signed-in staff keep exactly the access they have now; the website never calls a function before login.
+do $$
+declare f record; v_auth boolean;
+begin
+  for f in
+    select p.oid, p.oid::regprocedure as sig
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.prosecdef and p.prokind = 'f'
+       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')   -- not part of an extension
+  loop
+    v_auth := to_regrole('authenticated') is not null and has_function_privilege('authenticated', f.oid, 'execute');
+    execute format('revoke execute on function %s from public', f.sig);
+    if to_regrole('anon') is not null then execute format('revoke execute on function %s from anon', f.sig); end if;
+    if v_auth then execute format('grant execute on function %s to authenticated', f.sig); end if;
+    if to_regrole('service_role') is not null then execute format('grant execute on function %s to service_role', f.sig); end if;
+  end loop;
+  -- functions created by later patches start without access for signed-out visitors too
+  begin
+    execute 'alter default privileges in schema public revoke execute on functions from public';
+    if to_regrole('anon') is not null then execute 'alter default privileges in schema public revoke execute on functions from anon'; end if;
+  exception when others then
+    raise notice 'Could not change the default function privileges (%). Run checks/rls_check.sql after each patch instead.', sqlerrm;
+  end;
+end $$;
+
+-- ===== patch_23_invoice_rules.sql =====
+-- Patch 23: invoice number and POS total on every job card, checks at close, database version log.
+-- Run in Supabase -> SQL Editor. Safe to run twice. Run it BEFORE using the new version of the website.
+
+-- 1. Columns and the invoice key (ignores case, spaces and dashes)
+alter table public.bookings add column if not exists pos_total numeric(10,2);
+alter table public.bookings add column if not exists invoice_pending boolean not null default false;
+
+create or replace function public._invoice_key(t text) returns text language sql immutable as
+$$ select lower(regexp_replace(coalesce(t, ''), '[^A-Za-z0-9]', '', 'g')) $$;
+
+-- one invoice number per job card. If live data already holds a repeated number the index is skipped and the repeats are listed.
+do $$
+declare v_dups text;
+begin
+  select string_agg(k || ' (' || n || ' cards)', ', ') into v_dups from (
+    select public._invoice_key(external_invoice_no) k, count(*) n from public.bookings
+     where nullif(public._invoice_key(external_invoice_no), '') is not null group by 1 having count(*) > 1) d;
+  if v_dups is null then
+    create unique index if not exists uq_bookings_invoice_key on public.bookings (public._invoice_key(external_invoice_no)) where nullif(public._invoice_key(external_invoice_no), '') is not null;
+  else
+    raise notice 'The one-invoice-per-card index was NOT created because these numbers are used more than once: %. Fix them (reopen the card and correct it), then run this patch again. The checks inside complete_booking still apply to new cards.', v_dups;
+  end if;
+end $$;
+
+-- 2. Completing a card (replaces the old 3-argument version, so it cannot be used to skip the new rules)
+drop function if exists public.complete_booking(uuid, text, jsonb);
+CREATE OR REPLACE FUNCTION public.complete_booking(p_booking uuid, p_invoice_no text DEFAULT NULL::text, p_tips jsonb DEFAULT '[]'::jsonb, p_pos_total numeric DEFAULT NULL::numeric, p_pos_unavailable boolean DEFAULT false)
+ RETURNS bookings
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_key text; v_inv text := nullif(trim(coalesce(p_invoice_no, '')), ''); v_other record; b bookings; v_total numeric; v_paid numeric; tip jsonb; v_amt numeric; v_rows record; v_left numeric; v_n int; v_i int; v_share numeric; v_sum numeric; v_w numeric; v_split jsonb; e record;
+begin
+  if not public.is_front_desk() then raise exception 'Not allowed' using errcode = '42501'; end if;
+  select * into b from bookings where id = p_booking for update;
+  if not found then raise exception 'Booking not found'; end if;
+  if b.status = 'Completed' then raise exception 'Already completed'; end if;
+  if b.status = 'Service Done' or (b.status = 'In Progress' and public.current_role_name() = 'manager') then null;
+  else raise exception 'The technician must finish the service first (status is %)', b.status; end if;
+  if exists (select 1 from booking_lines where booking_id = p_booking and not confirmed) then
+    raise exception 'Confirm or reject the extra services the technician reported first';
+  end if;
+  if b.discount_status = 'pending' then raise exception 'A discount is waiting for manager approval'; end if;
+  select total into v_total from public.booking_totals(p_booking);
+  select coalesce(sum(amount), 0) into v_paid from booking_payments where booking_id = p_booking;
+  if abs(v_total - v_paid) > 0.004 then
+    raise exception 'Payments (%) must equal the total (%)', to_char(v_paid, 'FM999990.00'), to_char(v_total, 'FM999990.00');
+  end if;
+
+  -- invoice rules (Patch 23): the POS invoice number and total are required unless the POS is not available
+  if p_pos_unavailable then
+    v_inv := null; p_pos_total := null;
+  else
+    if v_inv is null then raise exception 'Enter the invoice number from the POS (or tick that the POS is not available)'; end if;
+    v_key := public._invoice_key(v_inv);
+    if length(v_key) < 3 or v_key !~ '[0-9]' or v_key ~ '^(.)\1*$' then raise exception 'This does not look like an invoice number'; end if;
+    select o.ref, o.customer_name into v_other from bookings o where o.id <> p_booking and o.external_invoice_no is not null and public._invoice_key(o.external_invoice_no) = v_key limit 1;
+    if found then raise exception 'Invoice % is already on card % (%). One invoice belongs to one job card.', v_inv, v_other.ref, coalesce(v_other.customer_name, '—'); end if;
+    if p_pos_total is null or p_pos_total < 0 then raise exception 'Enter the invoice total from the POS'; end if;
+    p_pos_total := round(p_pos_total, 2);
+  end if;
+
+  delete from booking_tips where booking_id = p_booking and status = 'owed';
+  for tip in select * from jsonb_array_elements(coalesce(p_tips, '[]'::jsonb)) loop
+    v_amt := round((tip->>'amount')::numeric, 2);
+    if v_amt is null or v_amt <= 0 then continue; end if;
+    if coalesce(tip->>'method', '') = 'Cash' or not ((tip->>'method') = any (coalesce((select payment_methods from public.settings where id = 1), array[]::text[]))) then raise exception 'Choose a tip method from the list (cash tips are not recorded)'; end if;
+    v_split := tip->'split';
+    if v_split is not null and v_split <> 'null'::jsonb and v_split <> '{}'::jsonb then
+      select coalesce(sum(value::numeric), 0) into v_sum from jsonb_each_text(v_split);
+      if abs(v_sum - v_amt) > 0.004 then raise exception 'The tip split must add up to the tip amount'; end if;
+      for e in select key::uuid as tid, value::numeric as amt from jsonb_each_text(v_split) loop
+        if e.amt > 0 then insert into booking_tips (booking_id, technician_id, method, amount) values (p_booking, e.tid, tip->>'method', round(e.amt, 2)); end if;
+      end loop;
+    else
+      -- default: in proportion to each technician's adjusted price on this job
+      select count(*), coalesce(sum(w), 0) into v_n, v_w from (
+        select technician_id, sum(price * qty) as w from booking_lines where booking_id = p_booking and status = 'active' and confirmed group by technician_id) x;
+      if v_n = 0 then raise exception 'No technician to give the tip to'; end if;
+      v_left := v_amt; v_i := 0;
+      for v_rows in select technician_id, sum(price * qty) as w from booking_lines
+                     where booking_id = p_booking and status = 'active' and confirmed group by technician_id order by technician_id loop
+        v_i := v_i + 1;
+        v_share := case when v_i = v_n then v_left when v_w = 0 then round(v_amt / v_n, 2) else round(v_amt * v_rows.w / v_w, 2) end;
+        v_left := v_left - v_share;
+        if v_share > 0 then insert into booking_tips (booking_id, technician_id, method, amount) values (p_booking, v_rows.technician_id, tip->>'method', v_share); end if;
+      end loop;
+    end if;
+  end loop;
+
+  update bookings set status = 'Completed', completed_at = now(), external_invoice_no = v_inv, pos_total = p_pos_total, invoice_pending = coalesce(p_pos_unavailable, false)
+   where id = p_booking returning * into b;
+  perform public._event(p_booking, 'completed', jsonb_build_object('total', v_total, 'invoice', v_inv, 'pos_total', p_pos_total, 'invoice_pending', coalesce(p_pos_unavailable, false)));
+  return b;
+end $function$;
+revoke execute on function public.complete_booking(uuid, text, jsonb, numeric, boolean) from public, anon;
+grant execute on function public.complete_booking(uuid, text, jsonb, numeric, boolean) to authenticated;
+
+-- 3. Add the invoice later (a completed card is otherwise locked; only these two fields can change)
+create or replace function public.add_invoice(p_booking uuid, p_invoice_no text, p_pos_total numeric)
+returns public.bookings language plpgsql security definer set search_path = public as $$
+declare b bookings; v_inv text := nullif(trim(coalesce(p_invoice_no, '')), ''); v_key text; v_other record;
+begin
+  if not public.is_front_desk() then raise exception 'Not allowed' using errcode = '42501'; end if;
+  select * into b from bookings where id = p_booking for update;
+  if not found then raise exception 'Booking not found'; end if;
+  if b.status <> 'Completed' or not b.invoice_pending then raise exception 'This card is not waiting for an invoice number'; end if;
+  if public._day_is_closed(b.completed_at) then raise exception 'That day is closed. Ask a manager to reopen the day first (Close the day, then Reopen)'; end if;
+  if v_inv is null then raise exception 'Enter the invoice number from the POS'; end if;
+  v_key := public._invoice_key(v_inv);
+  if length(v_key) < 3 or v_key !~ '[0-9]' or v_key ~ '^(.)\1*$' then raise exception 'This does not look like an invoice number'; end if;
+  select o.ref, o.customer_name into v_other from bookings o where o.id <> p_booking and o.external_invoice_no is not null and public._invoice_key(o.external_invoice_no) = v_key limit 1;
+  if found then raise exception 'Invoice % is already on card % (%). One invoice belongs to one job card.', v_inv, v_other.ref, coalesce(v_other.customer_name, '—'); end if;
+  if p_pos_total is null or p_pos_total < 0 then raise exception 'Enter the invoice total from the POS'; end if;
+  update bookings set external_invoice_no = v_inv, pos_total = round(p_pos_total, 2), invoice_pending = false where id = p_booking returning * into b;
+  perform public._event(p_booking, 'invoice_added', jsonb_build_object('invoice', v_inv, 'pos_total', round(p_pos_total, 2)));
+  perform public._audit('jobs', 'invoice added later', jsonb_build_object('item', b.ref, 'invoice', v_inv, 'pos_total', round(p_pos_total, 2)));
+  return b;
+end $$;
+revoke execute on function public.add_invoice(uuid, text, numeric) from public, anon;
+grant execute on function public.add_invoice(uuid, text, numeric) to authenticated;
+
+-- 4. Invoice problems for one day (cards completed that day)
+create or replace function public.day_invoice_issues(p_day date)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare v_from timestamptz; v_to timestamptz;
+begin
+  if not public.is_front_desk() and public.current_role_name() is distinct from 'owner' then raise exception 'Not allowed' using errcode = '42501'; end if;
+  v_from := p_day::timestamp at time zone 'Asia/Dubai'; v_to := (p_day + 1)::timestamp at time zone 'Asia/Dubai';
+  return coalesce((select jsonb_agg(x order by x->>'ref') from (
+    select jsonb_build_object('booking_id', b.id, 'ref', b.ref, 'customer', b.customer_name, 'kind', 'missing', 'card_total', t.total, 'pos_total', null) x
+      from bookings b cross join lateral public.booking_totals(b.id) t
+     where b.status = 'Completed' and b.completed_at >= v_from and b.completed_at < v_to and b.invoice_pending
+    union all
+    select jsonb_build_object('booking_id', b.id, 'ref', b.ref, 'customer', b.customer_name, 'kind', 'differs', 'card_total', t.total, 'pos_total', b.pos_total)
+      from bookings b cross join lateral public.booking_totals(b.id) t
+     where b.status = 'Completed' and b.completed_at >= v_from and b.completed_at < v_to and not b.invoice_pending and b.pos_total is not null and abs(b.pos_total - t.total) > 0.004
+  ) q), '[]'::jsonb);
+end $$;
+revoke execute on function public.day_invoice_issues(date) from public, anon;
+grant execute on function public.day_invoice_issues(date) to authenticated;
+
+-- 5. Closing the day: a missing invoice stops it; a total that differs needs a note
+create or replace function public.close_day(p_day date, p_note text default null, p_counted numeric default null, p_cash_reason text default null)
+returns public.daily_closes language plpgsql security definer set search_path = public as $$
+declare s jsonb; c daily_closes; v_exp numeric; v_diff numeric; v_iss jsonb; v_miss int; v_dif int;
+begin
+  if not public.is_front_desk() then raise exception 'Not allowed' using errcode = '42501'; end if;
+  if p_day > (now() at time zone 'Asia/Dubai')::date then raise exception 'A future day cannot be closed'; end if;
+  if exists (select 1 from daily_closes where day = p_day) then raise exception 'This day is already closed'; end if;
+  s := public.day_summary(p_day);
+  if jsonb_array_length(s->'unresolved') > 0 then raise exception 'Resolve the % open item(s) first', jsonb_array_length(s->'unresolved'); end if;
+  v_iss := public.day_invoice_issues(p_day);
+  select count(*) filter (where x->>'kind' = 'missing'), count(*) filter (where x->>'kind' = 'differs') into v_miss, v_dif from jsonb_array_elements(v_iss) x;
+  if v_miss > 0 then raise exception 'Add the invoice number to the % card(s) marked "Invoice missing" first', v_miss; end if;
+  if v_dif > 0 and coalesce(trim(p_note), '') = '' then raise exception '% card(s) have a POS total that differs from the card total. Write a note about it first', v_dif; end if;
+  if p_counted is null or p_counted < 0 then raise exception 'Enter the cash counted in the drawer'; end if;
+  v_exp := coalesce((select sum((x->>'amount')::numeric) from jsonb_array_elements(s->'payments') x where x->>'method' = 'Cash'), 0)
+         - coalesce((select sum((x->>'amount')::numeric) from jsonb_array_elements(s->'refunds') x where x->>'method' = 'Cash'), 0);
+  v_diff := round(p_counted - v_exp, 2);
+  if v_diff <> 0 and coalesce(trim(p_cash_reason), '') = '' then raise exception 'The cash is % AED %. Give a reason', case when v_diff < 0 then 'short by' else 'over by' end, abs(v_diff); end if;
+  insert into daily_closes (day, snapshot, note, cash_expected, cash_counted, cash_diff, cash_reason)
+  values (p_day, (s - 'closed') || jsonb_build_object('invoice_issues', v_iss), nullif(trim(p_note), ''), v_exp, p_counted, v_diff, nullif(trim(p_cash_reason), '')) returning * into c;
+  perform public._audit('close', 'closed day', jsonb_build_object('item', p_day, 'cash_expected', v_exp, 'cash_counted', p_counted, 'difference', v_diff, 'reason', nullif(trim(p_cash_reason), ''), 'pos_totals_differ', v_dif));
+  return c;
+end $$;
+revoke execute on function public.close_day(date, text, numeric, text) from public, anon;
+grant execute on function public.close_day(date, text, numeric, text) to authenticated;
+
+-- 6. Database version log (every future patch adds a row at its end)
+create table if not exists public.patch_log (
+  patch      int primary key,
+  name       text not null,
+  applied_at timestamptz not null default now(),
+  note       text
+);
+alter table public.patch_log enable row level security;
+drop policy if exists patch_log_read on public.patch_log;
+create policy patch_log_read on public.patch_log for select to authenticated using (public.current_role_name() is not null);
+grant select on public.patch_log to authenticated;
+insert into public.patch_log (patch, name, note) values (22, 'Patches 13 to 22', 'Recorded as the starting point when the version log was added; earlier dates were not tracked') on conflict (patch) do nothing;
+insert into public.patch_log (patch, name) values (23, 'Invoice rules, POS total, version log') on conflict (patch) do nothing;
+
+create or replace function public.db_patch_level() returns int language sql stable security definer set search_path = public as
+$$ select coalesce(max(patch), 0) from public.patch_log $$;
+revoke execute on function public.db_patch_level() from public, anon;
+grant execute on function public.db_patch_level() to authenticated;
+
+-- ===== patch_24_absences.sql =====
+-- Patch 24: absences on the Roster (type + a group id so one range can be cancelled together).
+-- Run Patch 23 first. Safe to run more than once.
+alter table public.roster_overrides add column if not exists absence_type  text;
+alter table public.roster_overrides add column if not exists absence_group uuid;
+do $$ begin
+  alter table public.roster_overrides add constraint roster_absence_type_chk
+    check (absence_type is null or absence_type in ('Annual leave', 'Sick leave', 'Unpaid leave', 'Other'));
+exception when duplicate_object then null; end $$;
+create index if not exists roster_absence_group_idx on public.roster_overrides (absence_group) where absence_group is not null;
+
+insert into public.patch_log (patch, name) values (24, 'Absences on the roster') on conflict (patch) do nothing;
+
+-- ===== patch_25_technician_progress.sql =====
+-- Patch 25: each technician starts and finishes their own part of a job card.
+--  * booking_lines get tech_started_at / tech_done_at (set for all of one technician's lines at once)
+--  * the booking becomes "In Progress" when the first technician starts and "Service Done" when EVERY technician has finished
+--  * an extra service added after a technician finished puts the card back to "In Progress" (trigger)
+--  * reception/manager can mark one technician's part done (front_mark_tech_done), recorded in the log
+--  * the technician's job summary no longer returns discount or VAT, and technicians can no longer call booking_totals directly
+-- Run Patch 24 first. Safe to run more than once.
+
+alter table public.booking_lines add column if not exists tech_started_at timestamptz;
+alter table public.booking_lines add column if not exists tech_done_at    timestamptz;
+
+-- History: cards that were already finished or running keep a consistent state.
+update public.booking_lines l set tech_started_at = coalesce(l.tech_started_at, b.started_at, b.done_at),
+                                  tech_done_at    = coalesce(l.tech_done_at, b.done_at, now())
+  from public.bookings b
+ where b.id = l.booking_id and l.status = 'active' and b.status in ('Service Done', 'Completed') and l.tech_done_at is null;
+update public.booking_lines l set tech_started_at = coalesce(l.tech_started_at, b.started_at)
+  from public.bookings b
+ where b.id = l.booking_id and l.status = 'active' and b.status = 'In Progress' and l.tech_started_at is null and b.started_at is not null;
+
+-- In Progress <-> Service Done follows the lines: Service Done only when every live line is finished.
+create or replace function public._recheck_done(p_booking uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare b bookings; v_open boolean; v_any boolean;
+begin
+  select * into b from bookings where id = p_booking for update;
+  if not found then return; end if;
+  select exists (select 1 from booking_lines where booking_id = p_booking and status = 'active' and tech_done_at is null),
+         exists (select 1 from booking_lines where booking_id = p_booking and status = 'active')
+    into v_open, v_any;
+  if b.status = 'In Progress' and v_any and not v_open then
+    update bookings set status = 'Service Done', done_at = now() where id = p_booking;
+    insert into booking_events (booking_id, kind, detail) values (p_booking, 'service_done', jsonb_build_object('by', 'all_technicians'));
+  elsif b.status = 'Service Done' and v_open then
+    update bookings set status = 'In Progress', done_at = null where id = p_booking;
+    insert into booking_events (booking_id, kind, detail) values (p_booking, 'reopened', jsonb_build_object('reason', 'unfinished service added'));
+  end if;
+end $$;
+revoke execute on function public._recheck_done(uuid) from public, anon, authenticated;
+
+create or replace function public._lines_recheck() returns trigger language plpgsql security definer set search_path = public as $$
+begin perform public._recheck_done(new.booking_id); return null; end $$;
+drop trigger if exists trg_lines_recheck on public.booking_lines;
+create trigger trg_lines_recheck after insert or update of status, tech_done_at on public.booking_lines
+  for each row execute function public._lines_recheck();
+
+-- Start / finish: per technician. (Front desk actions are unchanged except that "Service Done" finishes every technician.)
+create or replace function public.set_booking_status(p_id uuid, p_status text, p_reason text default null)
+returns public.bookings
+language plpgsql security definer set search_path = public as $$
+declare v_role text := public.current_role_name(); v_b bookings; v_mine boolean; v_late int; v_me uuid := public.current_tech_id();
+begin
+  select * into v_b from bookings where id = p_id for update;
+  if not found then raise exception 'Booking not found'; end if;
+  v_mine := v_role = 'technician' and exists (select 1 from booking_lines l where l.booking_id = p_id and l.technician_id = v_me and l.status = 'active');
+
+  if v_role in ('reception','manager') then
+    if p_status = 'Arrived' then
+      if v_b.status <> 'Confirmed' then raise exception 'Only a Confirmed booking can be marked Arrived'; end if;
+      if v_b.location = 'HS' then raise exception 'Home service bookings start when the technician arrives'; end if;
+      update bookings set status = 'Arrived', arrived_at = now(), arrived_by = auth.uid() where id = p_id returning * into v_b;
+      insert into booking_events (booking_id, kind) values (p_id, 'arrived');
+    elsif p_status = 'Confirmed' then
+      if v_b.status <> 'Arrived' or v_b.started_at is not null then
+        if v_role <> 'manager' or v_b.status not in ('In Progress','Arrived') then
+          raise exception 'Arrival can only be undone before the technician has started';
+        end if;
+      end if;
+      update bookings set status = 'Confirmed', arrived_at = null, arrived_by = null, started_at = null where id = p_id returning * into v_b;
+      update booking_lines set tech_started_at = null, tech_done_at = null where booking_id = p_id;
+      insert into booking_events (booking_id, kind) values (p_id, 'arrival_undone');
+    elsif p_status in ('Cancelled','No Show') then
+      if v_b.status not in ('Confirmed','Arrived') and not (v_role = 'manager' and v_b.status = 'In Progress') then
+        raise exception 'This booking can no longer be cancelled';
+      end if;
+      if p_status = 'Cancelled' and coalesce(trim(p_reason), '') = '' then raise exception 'Give a reason for the cancellation'; end if;
+      select late_change_hours into v_late from settings where id = 1;
+      update bookings set status = p_status where id = p_id returning * into v_b;
+      insert into booking_events (booking_id, kind, detail) values (p_id, lower(replace(p_status, ' ', '_')), jsonb_build_object('reason', p_reason));
+      if p_status = 'Cancelled' and now() > v_b.start_at - make_interval(hours => v_late) then
+        insert into booking_events (booking_id, kind, detail) values (p_id, 'late_change', jsonb_build_object('action', 'cancelled'));
+      end if;
+    elsif p_status = 'Service Done' then
+      -- the whole card (every technician), when the technicians have not: recorded in the log
+      if not (v_b.status in ('Arrived','In Progress') or (v_b.location = 'HS' and v_b.status = 'Confirmed')) then
+        raise exception 'The service can only be marked done after the customer has arrived';
+      end if;
+      update bookings set status = 'Service Done', done_at = now(), started_at = coalesce(started_at, now()) where id = p_id returning * into v_b;
+      update booking_lines set tech_started_at = coalesce(tech_started_at, now()), tech_done_at = coalesce(tech_done_at, now()) where booking_id = p_id and status = 'active';
+      insert into booking_events (booking_id, kind, detail) values (p_id, 'service_done', jsonb_build_object('by', 'front_desk', 'note', p_reason));
+    elsif p_status = 'In Progress' then
+      raise exception 'The technician starts the service';
+    else
+      raise exception 'Unsupported status change';
+    end if;
+  elsif v_mine then
+    if p_status = 'In Progress' then
+      if (v_b.location = 'IS' and v_b.status = 'Arrived') or (v_b.location = 'HS' and v_b.status = 'Confirmed') then
+        update bookings set status = 'In Progress', started_at = now() where id = p_id returning * into v_b;
+        insert into booking_events (booking_id, kind) values (p_id, 'started');
+      elsif v_b.status <> 'In Progress' then
+        raise exception 'This booking is not ready to start';
+      end if;
+      if exists (select 1 from booking_lines where booking_id = p_id and technician_id = v_me and status = 'active' and tech_started_at is not null) then
+        raise exception 'You have already started';
+      end if;
+      update booking_lines set tech_started_at = now() where booking_id = p_id and technician_id = v_me and status = 'active' and tech_started_at is null;
+      insert into booking_events (booking_id, kind, detail) values (p_id, 'tech_started', jsonb_build_object('technician', v_me));
+    elsif p_status = 'Service Done' then
+      if v_b.status <> 'In Progress' then raise exception 'Start the service first'; end if;
+      if not exists (select 1 from booking_lines where booking_id = p_id and technician_id = v_me and status = 'active' and tech_started_at is not null) then
+        raise exception 'Start your part of the service first';
+      end if;
+      update booking_lines set tech_done_at = now() where booking_id = p_id and technician_id = v_me and status = 'active' and tech_done_at is null;
+      insert into booking_events (booking_id, kind, detail) values (p_id, 'tech_done', jsonb_build_object('technician', v_me));
+      select * into v_b from bookings where id = p_id;      -- the trigger moves the card to Service Done when every technician has finished
+    else
+      raise exception 'Not allowed' using errcode = '42501';
+    end if;
+  else
+    raise exception 'Not allowed' using errcode = '42501';
+  end if;
+  return v_b;
+end $$;
+grant execute on function public.set_booking_status(uuid,text,text) to authenticated;
+
+-- Reception / manager: mark ONE technician's part as done (when that technician forgot)
+create or replace function public.front_mark_tech_done(p_booking uuid, p_tech uuid, p_reason text default null)
+returns public.bookings
+language plpgsql security definer set search_path = public as $$
+declare v_b bookings; v_name text;
+begin
+  if not public.is_front_desk() then raise exception 'Not allowed' using errcode = '42501'; end if;
+  select * into v_b from bookings where id = p_booking for update;
+  if not found then raise exception 'Booking not found'; end if;
+  if v_b.status not in ('Arrived','In Progress') then raise exception 'Only a running job can be marked done'; end if;
+  select name into v_name from technicians where id = p_tech;
+  if not exists (select 1 from booking_lines where booking_id = p_booking and technician_id = p_tech and status = 'active') then raise exception 'That technician has no service on this booking'; end if;
+  if v_b.status = 'Arrived' then update bookings set status = 'In Progress', started_at = coalesce(started_at, now()) where id = p_booking; end if;
+  update booking_lines set tech_started_at = coalesce(tech_started_at, now()), tech_done_at = coalesce(tech_done_at, now())
+   where booking_id = p_booking and technician_id = p_tech and status = 'active';
+  insert into booking_events (booking_id, kind, detail) values (p_booking, 'tech_done', jsonb_build_object('technician', p_tech, 'by', 'front_desk', 'note', p_reason));
+  perform public._audit('jobs', 'technician part marked done by front desk', jsonb_build_object('item', v_b.ref, 'technician', v_name));
+  select * into v_b from bookings where id = p_booking;
+  return v_b;
+end $$;
+revoke execute on function public.front_mark_tech_done(uuid, uuid, text) from public, anon;
+grant execute on function public.front_mark_tech_done(uuid, uuid, text) to authenticated;
+
+-- Technician's job summary: all services and prices, who does what and each technician's progress. No discount, no VAT, no total.
+create or replace function public.technician_job_summary(p_booking uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare v_role text := public.current_role_name(); v_tech uuid := public.current_tech_id(); v_b bookings; v_t record; v_tech_role boolean;
+begin
+  if v_role is null then return null; end if;
+  v_tech_role := v_role = 'technician';
+  if v_tech_role and not exists (select 1 from booking_lines l where l.booking_id = p_booking and l.technician_id = v_tech) then return null; end if;
+  select * into v_b from bookings where id = p_booking;
+  if not found then return null; end if;
+  select * into v_t from booking_totals(p_booking);
+  return jsonb_build_object(
+    'booking', jsonb_build_object('id', v_b.id, 'ref', v_b.ref, 'customer_name', v_b.customer_name, 'location', v_b.location, 'status', v_b.status,
+      'start_at', v_b.start_at, 'end_at', v_b.end_at, 'addr_building', v_b.addr_building, 'addr_unit', v_b.addr_unit, 'addr_contact', v_b.addr_contact,
+      'notes', v_b.notes, 'arrival_change', v_b.arrival_change, 'done_at', v_b.done_at)
+      || case when v_tech_role then '{}'::jsonb else jsonb_build_object('vat_rate', v_b.vat_rate, 'discount_status', v_b.discount_status) end,
+    'lines', coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'code', l.code, 'qty', l.qty, 'price', l.price, 'list_price', l.list_price,
+        'price_type', l.price_type, 'price_confirmed', l.price_confirmed, 'price_reason', l.price_reason, 'proposed_price', l.proposed_price, 'proposed_reason', l.proposed_reason,
+        'confirmed', l.confirmed, 'kind', l.kind, 'reported_by', l.reported_by, 'combo_code', l.combo_code,
+        'technician', t.name, 'technician_id', l.technician_id, 'mine', l.technician_id = v_tech, 'start_at', l.start_at, 'end_at', l.end_at, 'added_at_arrival', l.added_at_arrival,
+        'tech_started_at', l.tech_started_at, 'tech_done_at', l.tech_done_at) order by l.start_at, l.name)
+        from booking_lines l join technicians t on t.id = l.technician_id where l.booking_id = p_booking and l.status = 'active'), '[]'::jsonb),
+    'progress', coalesce((select jsonb_agg(jsonb_build_object('technician_id', x.tid, 'technician', x.name, 'mine', x.tid = v_tech, 'started_at', x.started,
+                 'done_at', case when x.open = 0 then x.done end) order by x.first_start)
+        from (select l.technician_id as tid, t.name, min(l.tech_started_at) as started, max(l.tech_done_at) as done, min(l.start_at) as first_start,
+                     count(*) filter (where l.tech_done_at is null) as open
+                from booking_lines l join technicians t on t.id = l.technician_id
+               where l.booking_id = p_booking and l.status = 'active' group by l.technician_id, t.name) x), '[]'::jsonb),
+    'rejected', coalesce((select jsonb_agg(jsonb_build_object('name', l.name, 'reason', l.cancel_reason) order by l.cancelled_at)
+        from booking_lines l where l.booking_id = p_booking and l.kind = 'additional' and l.status = 'cancelled' and l.technician_id = v_tech), '[]'::jsonb),
+    'totals', case when v_tech_role then jsonb_build_object('subtotal', v_t.subtotal)
+                   else jsonb_build_object('subtotal', v_t.subtotal, 'discount', v_t.discount, 'vat', v_t.vat, 'total', v_t.total) end);
+end $$;
+grant execute on function public.technician_job_summary(uuid) to authenticated;
+
+-- Technicians must not read discounts through booking_totals(): only the database's own functions use it.
+revoke execute on function public.booking_totals(uuid) from public, anon, authenticated;
+
+insert into public.patch_log (patch, name) values (25, 'Technician start/done per technician') on conflict (patch) do nothing;
+
+-- ===== patch_26_reassign_started.sql =====
+-- Patch 26: a service that a technician has already started cannot be moved to someone else while the job is running
+create or replace function public._reassign_line(p_line uuid, p_tech uuid, p_reason text, p_manager boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare l booking_lines; b bookings; t technicians; v_buffer int; v_hs boolean; v_from text; v_from_name text;
+begin
+  if coalesce(trim(p_reason), '') = '' then raise exception 'Give a reason for the change'; end if;
+  select * into l from booking_lines where id = p_line for update;
+  if not found then raise exception 'Service line not found'; end if;
+  if l.status <> 'active' then raise exception 'This service line was cancelled'; end if;
+  select * into b from bookings where id = l.booking_id for update;
+  if b.status in ('Cancelled','No Show') then raise exception 'This booking is % and cannot be changed', b.status; end if;
+  if b.status = 'Completed' then
+    if not p_manager then raise exception 'Only a manager can change a completed job card'; end if;
+    if exists (select 1 from daily_closes where day = (coalesce(b.completed_at, b.start_at) at time zone 'Asia/Dubai')::date) then
+      raise exception 'This day is closed. Reopen the day first'; end if;
+    if exists (select 1 from booking_tips where booking_id = b.id) then raise exception 'Tips were already recorded for this job. Reopen the job card first'; end if;
+  end if;
+  select name into v_from_name from technicians where id = l.technician_id;
+  if b.status in ('In Progress','Service Done') and l.tech_started_at is not null then raise exception '% has already started this service, so it cannot be moved to someone else', coalesce(v_from_name, 'The technician'); end if;
+  if l.technician_id = p_tech then raise exception 'That technician already has this service'; end if;
+  select * into t from technicians where id = p_tech;
+  if not found or not t.active then raise exception 'Technician not available'; end if;
+  if not exists (select 1 from technician_services ts where ts.technician_id = p_tech and ts.service_id = l.service_id) then raise exception '% is not set up for %', t.name, l.name; end if;
+  if not public.works_on(p_tech, (l.start_at at time zone 'Asia/Dubai')::date) then raise exception '% is not working on that day', t.name; end if;
+  v_hs := b.location = 'HS';
+  if v_hs and not t.does_home then raise exception '% does not do home service', t.name; end if;
+  select name into v_from from technicians where id = l.technician_id;
+  select buffer_minutes into v_buffer from settings where id = 1;
+  update booking_lines set technician_id = p_tech where id = p_line;
+  begin
+    delete from booking_blocks where booking_id = b.id;
+    insert into booking_blocks (booking_id, technician_id, block_start, block_end, active)
+    select b.id, technician_id,
+           min(start_at) - make_interval(mins => case when v_hs then b.travel_mins else 0 end),
+           max(end_at) + make_interval(mins => case when v_hs then b.travel_mins else v_buffer end), true
+      from booking_lines where booking_id = b.id and status = 'active' group by technician_id;
+  exception when exclusion_violation then
+    raise exception '% is already booked at that time', t.name;
+  end;
+  perform public._event(b.id, 'reassigned', jsonb_build_object('service', l.name, 'from', v_from, 'to', t.name, 'reason', trim(p_reason)));
+  perform public._audit('jobs', 'reassigned service', jsonb_build_object('item', b.ref, 'service', l.name, 'from', v_from, 'to', t.name, 'reason', trim(p_reason)));
+end $$;
+
+revoke execute on function public._reassign_line(uuid, uuid, text, boolean) from public, anon, authenticated;
+
+insert into public.patch_log (patch, name) values (26, 'Reassign blocked after start') on conflict (patch) do nothing;
+
+-- ===== patch_27_rejected_extras.sql =====
+-- Patch 27: a rejected (cancelled) extra service no longer blocks completing the job card
+CREATE OR REPLACE FUNCTION public.complete_booking(p_booking uuid, p_invoice_no text DEFAULT NULL::text, p_tips jsonb DEFAULT '[]'::jsonb, p_pos_total numeric DEFAULT NULL::numeric, p_pos_unavailable boolean DEFAULT false)
+ RETURNS bookings
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_key text; v_inv text := nullif(trim(coalesce(p_invoice_no, '')), ''); v_other record; b bookings; v_total numeric; v_paid numeric; tip jsonb; v_amt numeric; v_rows record; v_left numeric; v_n int; v_i int; v_share numeric; v_sum numeric; v_w numeric; v_split jsonb; e record;
+begin
+  if not public.is_front_desk() then raise exception 'Not allowed' using errcode = '42501'; end if;
+  select * into b from bookings where id = p_booking for update;
+  if not found then raise exception 'Booking not found'; end if;
+  if b.status = 'Completed' then raise exception 'Already completed'; end if;
+  if b.status = 'Service Done' or (b.status = 'In Progress' and public.current_role_name() = 'manager') then null;
+  else raise exception 'The technician must finish the service first (status is %)', b.status; end if;
+  if exists (select 1 from booking_lines where booking_id = p_booking and status = 'active' and not confirmed) then
+    raise exception 'Confirm or reject the extra services the technician reported first';
+  end if;
+  if b.discount_status = 'pending' then raise exception 'A discount is waiting for manager approval'; end if;
+  select total into v_total from public.booking_totals(p_booking);
+  select coalesce(sum(amount), 0) into v_paid from booking_payments where booking_id = p_booking;
+  if abs(v_total - v_paid) > 0.004 then
+    raise exception 'Payments (%) must equal the total (%)', to_char(v_paid, 'FM999990.00'), to_char(v_total, 'FM999990.00');
+  end if;
+
+  -- invoice rules (Patch 23): the POS invoice number and total are required unless the POS is not available
+  if p_pos_unavailable then
+    v_inv := null; p_pos_total := null;
+  else
+    if v_inv is null then raise exception 'Enter the invoice number from the POS (or tick that the POS is not available)'; end if;
+    v_key := public._invoice_key(v_inv);
+    if length(v_key) < 3 or v_key !~ '[0-9]' or v_key ~ '^(.)\1*$' then raise exception 'This does not look like an invoice number'; end if;
+    select o.ref, o.customer_name into v_other from bookings o where o.id <> p_booking and o.external_invoice_no is not null and public._invoice_key(o.external_invoice_no) = v_key limit 1;
+    if found then raise exception 'Invoice % is already on card % (%). One invoice belongs to one job card.', v_inv, v_other.ref, coalesce(v_other.customer_name, '—'); end if;
+    if p_pos_total is null or p_pos_total < 0 then raise exception 'Enter the invoice total from the POS'; end if;
+    p_pos_total := round(p_pos_total, 2);
+  end if;
+
+  delete from booking_tips where booking_id = p_booking and status = 'owed';
+  for tip in select * from jsonb_array_elements(coalesce(p_tips, '[]'::jsonb)) loop
+    v_amt := round((tip->>'amount')::numeric, 2);
+    if v_amt is null or v_amt <= 0 then continue; end if;
+    if coalesce(tip->>'method', '') = 'Cash' or not ((tip->>'method') = any (coalesce((select payment_methods from public.settings where id = 1), array[]::text[]))) then raise exception 'Choose a tip method from the list (cash tips are not recorded)'; end if;
+    v_split := tip->'split';
+    if v_split is not null and v_split <> 'null'::jsonb and v_split <> '{}'::jsonb then
+      select coalesce(sum(value::numeric), 0) into v_sum from jsonb_each_text(v_split);
+      if abs(v_sum - v_amt) > 0.004 then raise exception 'The tip split must add up to the tip amount'; end if;
+      for e in select key::uuid as tid, value::numeric as amt from jsonb_each_text(v_split) loop
+        if e.amt > 0 then insert into booking_tips (booking_id, technician_id, method, amount) values (p_booking, e.tid, tip->>'method', round(e.amt, 2)); end if;
+      end loop;
+    else
+      -- default: in proportion to each technician's adjusted price on this job
+      select count(*), coalesce(sum(w), 0) into v_n, v_w from (
+        select technician_id, sum(price * qty) as w from booking_lines where booking_id = p_booking and status = 'active' and confirmed group by technician_id) x;
+      if v_n = 0 then raise exception 'No technician to give the tip to'; end if;
+      v_left := v_amt; v_i := 0;
+      for v_rows in select technician_id, sum(price * qty) as w from booking_lines
+                     where booking_id = p_booking and status = 'active' and confirmed group by technician_id order by technician_id loop
+        v_i := v_i + 1;
+        v_share := case when v_i = v_n then v_left when v_w = 0 then round(v_amt / v_n, 2) else round(v_amt * v_rows.w / v_w, 2) end;
+        v_left := v_left - v_share;
+        if v_share > 0 then insert into booking_tips (booking_id, technician_id, method, amount) values (p_booking, v_rows.technician_id, tip->>'method', v_share); end if;
+      end loop;
+    end if;
+  end loop;
+
+  update bookings set status = 'Completed', completed_at = now(), external_invoice_no = v_inv, pos_total = p_pos_total, invoice_pending = coalesce(p_pos_unavailable, false)
+   where id = p_booking returning * into b;
+  perform public._event(p_booking, 'completed', jsonb_build_object('total', v_total, 'invoice', v_inv, 'pos_total', p_pos_total, 'invoice_pending', coalesce(p_pos_unavailable, false)));
+  return b;
+end $function$;
+
+revoke execute on function public.complete_booking(uuid, text, jsonb, numeric, boolean) from public, anon;
+grant execute on function public.complete_booking(uuid, text, jsonb, numeric, boolean) to authenticated;
+
+insert into public.patch_log (patch, name) values (27, 'Rejected extras do not block completion') on conflict (patch) do nothing;
+
+-- ===== patch_28_price_below_start.sql =====
+-- Patch 28: the final price of a "from" service may be below the starting price (a reason is always required when it differs)
+CREATE OR REPLACE FUNCTION public.set_line_price(p_line uuid, p_price numeric, p_reason text DEFAULT NULL::text)
+ RETURNS booking_lines
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare l booking_lines; b bookings; v_old numeric;
+begin
+  if not public.is_front_desk() then raise exception 'Not allowed' using errcode = '42501'; end if;
+  select * into l from booking_lines where id = p_line;
+  if not found then raise exception 'Service not found'; end if;
+  select * into b from bookings where id = l.booking_id for update;
+  perform public._lock_check(b, array['Confirmed','Arrived','In Progress','Service Done']);
+  if l.status <> 'active' then raise exception 'This service is cancelled'; end if;
+  if l.price_type <> 'from' or l.combo_id is not null then raise exception 'This service has a fixed price'; end if;
+  if p_price is null or p_price <= 0 then raise exception 'Enter the final price'; end if;
+  p_price := round(p_price, 2);
+  if p_price <> l.list_price and coalesce(trim(p_reason), '') = '' then raise exception 'Give a reason for the price change'; end if;
+  v_old := l.price;
+  update booking_lines set price = p_price, price_confirmed = true, price_reason = nullif(trim(p_reason), ''),
+         price_changed_by = auth.uid(), price_changed_at = now()
+   where id = p_line returning * into l;
+  perform public._discount_recheck(l.booking_id);
+  perform public._event(l.booking_id, 'price_set', jsonb_build_object('service', l.name, 'from', v_old, 'to', p_price, 'base', l.list_price, 'reason', p_reason));
+  return l;
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.propose_price(p_line uuid, p_price numeric, p_reason text DEFAULT NULL::text)
+ RETURNS booking_lines
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare l booking_lines; b bookings;
+begin
+  if public.current_role_name() is distinct from 'technician' then raise exception 'Only the technician who did the service proposes the price' using errcode = '42501'; end if;
+  select * into l from booking_lines where id = p_line;
+  if not found or l.technician_id is distinct from public.current_tech_id() then raise exception 'Not allowed' using errcode = '42501'; end if;
+  select * into b from bookings where id = l.booking_id for update;
+  perform public._lock_check(b, array['In Progress','Service Done']);
+  if l.status <> 'active' then raise exception 'This service is cancelled'; end if;
+  if l.price_type <> 'from' or l.combo_id is not null then raise exception 'This service has a fixed price'; end if;
+  if l.price_confirmed then raise exception 'Reception has already confirmed the final price'; end if;
+  if p_price is null or p_price <= 0 then raise exception 'Enter the final price'; end if;
+  p_price := round(p_price, 2);
+  if p_price <> l.list_price and coalesce(trim(p_reason), '') = '' then raise exception 'Give a reason for the price change'; end if;
+  update booking_lines set proposed_price = p_price, proposed_reason = nullif(left(trim(coalesce(p_reason, '')), 80), ''), proposed_at = now()
+   where id = p_line returning * into l;
+  perform public._event(l.booking_id, 'price_proposed', jsonb_build_object('service', l.name, 'proposed', p_price, 'base', l.list_price, 'reason', p_reason));
+  return l;
+end $function$;
+
+revoke execute on function public.set_line_price(uuid, numeric, text), public.propose_price(uuid, numeric, text) from public, anon;
+grant execute on function public.set_line_price(uuid, numeric, text), public.propose_price(uuid, numeric, text) to authenticated;
+
+insert into public.patch_log (patch, name) values (28, 'Final price may be below starting price') on conflict (patch) do nothing;
+
+-- ===== patch_29_extras_before_done.sql =====
+-- Patch 29: extras can only be added while the technician's part is still running; afterwards it is a new booking
+CREATE OR REPLACE FUNCTION public.add_line(p_booking uuid, p_service uuid, p_qty integer DEFAULT 1, p_tech uuid DEFAULT NULL::uuid, p_reason text DEFAULT NULL::text)
+ RETURNS booking_lines
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_role text := public.current_role_name(); b bookings; s services; v_tech uuid; v_price numeric; v_line booking_lines; v_conf boolean;
+begin
+  select * into b from bookings where id = p_booking for update;
+  if not found then raise exception 'Booking not found'; end if;
+  if v_role = 'technician' and exists (select 1 from booking_lines l where l.booking_id = p_booking and l.technician_id = public.current_tech_id()) then
+    perform public._lock_check(b, array['In Progress','Service Done']);
+    v_tech := public.current_tech_id(); v_conf := false;                 -- always needs confirming
+  elsif v_role = 'manager' then
+    if b.status in ('Confirmed','Arrived') then raise exception 'The technician has not started yet. Use Edit booking to change the services.'; end if;
+    perform public._lock_check(b, array['In Progress','Service Done']);
+    if coalesce(trim(p_reason), '') = '' then raise exception 'Give a reason for adding this service on the technician''s behalf'; end if;
+    v_tech := p_tech; v_conf := true;
+  elsif v_role = 'reception' then
+    raise exception 'Extra services are added by the technician, and you confirm them here. Ask the technician to add it (or ask a manager).' using errcode = '42501';
+  else raise exception 'Not allowed' using errcode = '42501';
+  end if;
+  if v_tech is null then raise exception 'Choose the technician who did the service'; end if;
+  -- once the technician's part is done (or the card is Service Done) anything more is a NEW booking: the technician may have another customer next
+  if b.status <> 'In Progress'
+     or (exists (select 1 from booking_lines l where l.booking_id = p_booking and l.technician_id = v_tech and l.status = 'active')
+         and not exists (select 1 from booking_lines l where l.booking_id = p_booking and l.technician_id = v_tech and l.status = 'active' and l.tech_done_at is null)) then
+    raise exception 'This service is already done. Book the extra as a new booking (Book another service on the job card), so the technician''s next customer is not affected.';
+  end if;
+  select * into s from services where id = p_service and active;
+  if not found then raise exception 'Service not available'; end if;
+  v_price := case when b.location = 'HS' then s.price_hs else s.price_is end;
+  if v_price is null then raise exception '% is not offered for this type of booking (salon or home)', s.name; end if;
+  if not exists (select 1 from technician_services ts where ts.technician_id = v_tech and ts.service_id = s.id) then
+    raise exception 'That technician is not set up for %', s.name;
+  end if;
+  p_qty := greatest(coalesce(p_qty, 1), 1);
+  insert into booking_lines (booking_id, group_no, service_id, code, name, duration_mins, list_price, price, qty,
+                             technician_id, start_at, end_at, kind, reported_by, confirmed)
+  values (p_booking, coalesce((select max(group_no) from booking_lines where booking_id = p_booking), 0) + 1, s.id, s.code, s.name,
+          s.duration_mins, v_price, v_price, p_qty, v_tech, b.end_at, b.end_at + make_interval(mins => s.duration_mins * p_qty),
+          'additional', case when v_role = 'manager' then 'manager' else 'technician' end, v_conf)
+  returning * into v_line;
+  if v_conf then perform public._discount_recheck(p_booking); end if;
+  perform public._event(p_booking, 'line_added', jsonb_build_object('service', s.name, 'qty', p_qty, 'confirmed', v_conf, 'by', v_role)
+                                                   || case when v_role = 'manager' then jsonb_build_object('reason', trim(p_reason)) else '{}'::jsonb end);
+  if v_role = 'manager' then
+    perform public._audit('jobs', 'extra added by manager', jsonb_build_object('item', b.ref, 'service', s.name, 'reason', trim(p_reason)));
+  end if;
+  return v_line;
+end $function$;
+
+revoke execute on function public.add_line(uuid, uuid, integer, uuid, text) from public, anon;
+grant execute on function public.add_line(uuid, uuid, integer, uuid, text) to authenticated;
+
+insert into public.patch_log (patch, name) values (29, 'Extras only before technician done') on conflict (patch) do nothing;
