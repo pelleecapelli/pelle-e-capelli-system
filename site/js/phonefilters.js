@@ -9,11 +9,11 @@ const labelOf = b => {
   const base = [...b.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
   return sp && base ? `${base} · ${sp.textContent.trim()}` : b.textContent.trim();
 };
-function makeSelect(title, buttons, labels) {
+function makeSelect(title, buttons, labels, onPick) {
   const sel = document.createElement('select');
   sel.className = 'phone-pick-select'; sel.setAttribute('aria-label', title);
   buttons.forEach((b, i) => { const o = document.createElement('option'); o.value = String(i); o.textContent = labels ? labels[i] : labelOf(b); if (isOn(b)) o.selected = true; sel.appendChild(o); });
-  sel.addEventListener('change', () => buttons[Number(sel.value)]?.click());
+  sel.addEventListener('change', () => (onPick ? onPick(sel.value) : buttons[Number(sel.value)]?.click()));
   const f = document.createElement('label'); f.className = 'phone-pick-field';
   const s = document.createElement('span'); s.textContent = title; f.append(s, sel);
   return f;
@@ -24,9 +24,12 @@ function sync(group) {
   if (group.classList.contains('range')) {
     const per = all.filter(b => /^(Today|\d+ days)$/.test(b.textContent.trim())), rest = all.filter(b => !per.includes(b));
     if (per.length >= 3) fields.push(makeSelect('Period', per));
-    rest.forEach(b => fields.push(makeSelect(b.textContent.trim(), [b, b], ['Off', 'On'])));
-    // a toggle button: Off = not pressed, On = pressed; picking the other value clicks it
-    fields.forEach((f, i) => { if (i === 0 && per.length >= 3) return; const sel = f.querySelector('select'), b = rest[i - (per.length >= 3 ? 1 : 0)]; sel.value = isOn(b) ? '1' : '0'; sel.onchange = () => { if ((sel.value === '1') !== isOn(b)) b.click(); }; });
+    // a toggle button (Compare): Off = not pressed, On = pressed; picking the other value presses it once
+    rest.forEach(b => {
+      const f = makeSelect(b.textContent.trim(), [b], ['Off', 'On'], v => { if ((v === '1') !== isOn(b)) b.click(); });
+      f.querySelector('select').value = isOn(b) ? '1' : '0';
+      fields.push(f);
+    });
   } else if (all.length >= 3) fields.push(makeSelect('Show', all));
   const key = fields.map(f => f.textContent).join('|') + all.map(isOn).join('');
   const prev = wraps.get(group);
