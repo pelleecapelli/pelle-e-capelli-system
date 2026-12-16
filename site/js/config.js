@@ -6,7 +6,7 @@ export const CONFIG = {
   SUPABASE_URL: 'https://aiqxhaumpclclminvzrm.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_qZHTyvgTVnb-AgBsi7_m4g_MfiSb0TY',
 
-  VAPID_PUBLIC_KEY: 'BEO6Hj4P_0f-RJbpwDE4sDVYS2gbKBPH-Ebq9I9OggBOGGovAHeJ_5Km0tS8s_cQrhVrFZZVOHHMRjjrkLf_d9s',   // public key for phone notifications (the private key lives only in Supabase)
+  VAPID_PUBLIC_KEY: 'BIrRO8wXKExLOQex3zzwEU46MTng5hDNa6i7bbwjiFO77g1nvazO2VB2pi3O133pB92_hexMQsWW2xJm1P1TMkA',   // public key for phone notifications (the private key lives only in Supabase)
 
   LOGO_URL: '',                 // e.g. 'assets/logo.png' once the logo file is added to the site folder; empty = placeholder
   SALON_NAME: 'Pelle E Capelli',   // fallback; the live name comes from Setup → Salon settings
