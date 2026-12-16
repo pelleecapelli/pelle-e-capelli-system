@@ -738,3 +738,9 @@ td.acts { white-space: normal; } td.acts .btn, td.acts button { margin: .15rem .
 .cl-jobs td:nth-child(4) { white-space: nowrap; min-width: 9rem; }
 .cl-jobs td:nth-child(7), .cl-jobs td:nth-child(8) { white-space: nowrap; text-align: right; }
 @media print { .cl-float { display: none; } }
+
+/* Side menu: tighter rows */
+.side .nav { gap: .05rem; }
+.side .nav a { padding: .38rem .7rem; }
+.side .nav .nav-group { padding: .55rem .8rem .15rem; }
+.shell.collapsed .side .nav a { padding-left: 0; padding-right: 0; }
