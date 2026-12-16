@@ -1,11 +1,11 @@
 import {
   state, lineAbsent, frontMarkTechDone, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, addInvoice, reopenBooking, requestRefund, decideRefund, reassignLine,
-} from '../store.js?v=202612160910';
-import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612160910';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612160910';
-import { printInvoice, downloadInvoice, shareInvoice, canShareFiles } from '../invoicedoc.js?v=202612160910';
-import { pickService } from '../picker.js?v=202612160910';
+} from '../store.js?v=202612160917';
+import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612160917';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612160917';
+import { printInvoice, downloadInvoice, shareInvoice, canShareFiles } from '../invoicedoc.js?v=202612160917';
+import { pickService } from '../picker.js?v=202612160917';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -90,6 +90,7 @@ async function detail(root, id) {
   // invoices and credit notes issued for a job card, with Print / Save PDF / WhatsApp for each
   function invoiceTrail(list, phone) {
     if (!list.length) return null;
+    const btn = (label, cls, fn) => h('button', { class: `btn ${cls}`, onclick: fn }, label);
     const docs = [...list].sort((x, y) => new Date(x.issued_at) - new Date(y.issued_at));
     const run = (fn, ok) => async () => { try { const r = await fn(); if (ok && r !== 'cancelled') toast(ok, 'success'); } catch (e) { toast(errMsg(e), 'error'); } };
     return h('div', { class: 'stack' }, h('h4', {}, 'Invoices'), docs.map(d => {
