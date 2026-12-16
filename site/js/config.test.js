@@ -4,8 +4,8 @@
 // The anon key is designed to be public: the data is protected by login + row-level security.
 export const CONFIG = {
   ENV: 'test',                  // this is the TEST server: red banner, fake data only
-  SUPABASE_URL: 'https://YOUR-TEST-PROJECT.supabase.co',
-  SUPABASE_ANON_KEY: 'YOUR-TEST-PUBLISHABLE-KEY',
+  SUPABASE_URL: 'https://tssrzcemxmkcbfsicrhd.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_AB4OJu-PwhbO8KYxQ34p1w_dfhQiAVy',
 
   LOGO_URL: '',                 // e.g. 'assets/logo.png' once the logo file is added to the site folder; empty = placeholder
   SALON_NAME: 'Pelle E Capelli',   // fallback; the live name comes from Setup → Salon settings
