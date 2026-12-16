@@ -1,11 +1,11 @@
 import {
   state, lineAbsent, worksOn, frontMarkTechDone, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
   customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, addInvoice, reopenBooking, requestRefund, decideRefund, reassignLine, splitLine,
-} from '../store.js?v=202612161827';
-import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612161827';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612161827';
-import { printInvoice, shareInvoice, canShareFiles } from '../invoicedoc.js?v=202612161827';
-import { pickService } from '../picker.js?v=202612161827';
+} from '../store.js?v=202612161829';
+import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612161829';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612161829';
+import { printInvoice, shareInvoice, canShareFiles } from '../invoicedoc.js?v=202612161829';
+import { pickService } from '../picker.js?v=202612161829';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {

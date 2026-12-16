@@ -908,11 +908,11 @@ html, body { overscroll-behavior-y: none; }
   .cust-tools > * { width: 100% !important; max-width: none !important; flex: 0 0 auto; min-height: 0; }
   .cust-tools input, .cust-tools select { min-height: 44px; width: 100%; box-sizing: border-box; }
 
-  /* Team & tips: dates side by side, the period toggle full width below them */
-  .team-controls { gap: .5rem; align-items: center; }
-  .team-controls > div[style] { width: auto !important; flex: 1 1 0; min-width: 0; order: 0; }
-  .team-controls > div[style] input { width: 100%; box-sizing: border-box; min-height: 44px; }
-  .team-controls > .range { order: 1; flex: 1 1 100%; display: flex; }
+  /* Team & tips: dates side by side (equal size, aligned), the period toggle full width below them */
+  .team-controls { display: grid !important; grid-template-columns: 1fr auto 1fr; gap: .5rem; align-items: center; }
+  .team-controls > div[style] { width: auto !important; min-width: 0; margin: 0 !important; }
+  .team-controls > div[style] input { width: 100%; box-sizing: border-box; height: 44px; min-height: 44px; margin: 0; text-align: center; }
+  .team-controls > .range { grid-column: 1 / -1; display: flex; }
   .team-controls > .range .seg { flex: 1 1 0; justify-content: center; padding-left: .2rem; padding-right: .2rem; }
 
   /* Invoices: Export next to the title; search full width; the rest spread evenly */
@@ -926,8 +926,9 @@ html, body { overscroll-behavior-y: none; }
   /* Reports: download buttons on the title line; Show and the report pickers full width; dates side by side */
   .rep-head { flex-wrap: nowrap; align-items: flex-start; }
   .rep-head > div:first-child { flex: 1 1 auto; min-width: 0; }
-  .rep-dl { flex-wrap: nowrap !important; flex: 0 0 auto; gap: .35rem !important; } .rep-dl .btn { padding: .35rem .6rem; } .dl-long { display: none; }
+  .rep-dl { flex-wrap: nowrap !important; flex: 0 0 auto; gap: .4rem !important; } .rep-dl .btn { box-sizing: border-box; height: 44px; min-width: 66px; padding: 0 .8rem; justify-content: center; } .dl-long { display: none; }
   .rep-pick { width: 100%; min-height: 44px; }
+  .cal-toolbar > .row { width: 100%; }
   .cal-toolbar > .row > .phone-pick { flex: 1 1 100%; width: 100%; box-sizing: border-box; }
   .cal-toolbar > .row > .phone-pick .phone-pick-select { width: 100%; }
   .cal-toolbar > .row input[type=date] { flex: 1 1 0; min-width: 0; min-height: 44px; }
