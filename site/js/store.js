@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612161055';
-import { dayRange, phoneKey, dateKey, weekdayOf, addDays, todayKey } from './logic.js?v=202612161055';
+import { CONFIG } from './config.js?v=202612161125';
+import { dayRange, phoneKey, dateKey, weekdayOf, addDays, todayKey } from './logic.js?v=202612161125';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -234,7 +234,7 @@ export const completeBooking = (id, tips = [], billTo = {}) => rpc('complete_boo
 export const addInvoice = (id, invoiceNo, posTotal) => rpc('add_invoice', { p_booking: id, p_invoice_no: invoiceNo, p_pos_total: posTotal });
 export const dayInvoiceIssues = day => rpc('day_invoice_issues', { p_day: day });
 // the website needs the database to be at this patch (see Setup, Database version)
-export const REQUIRED_PATCH = 33;
+export const REQUIRED_PATCH = 34;
 export async function dbPatchLevel() { try { return Number(await rpc('db_patch_level')) || 0; } catch { return 0; } }
 export async function fetchPatchLog() { return ok(await sb.from('patch_log').select('*').order('patch', { ascending: false })); }
 export const reopenBooking = (id, reason) => rpc('reopen_booking', { p_booking: id, p_reason: reason });
@@ -364,6 +364,7 @@ export const lineAbsent = l => !!l && l.status === 'active' && !!l.technician_id
 export const auditList = (area = null, limit = 200) => rpc('audit_list', { p_area: area, p_limit: limit });
 export const auditStaff = (user, action, detail = {}) => rpc('audit_staff', { p_user: user, p_action: action, p_detail: detail });
 export const reassignLine = (line, tech, reason) => rpc('reassign_line', { p_line: line, p_tech: tech, p_reason: reason });
+export const splitLine = (line, tech, mine, other, reason) => rpc('split_line', { p_line: line, p_tech: tech, p_price_mine: mine, p_price_other: other, p_reason: reason });
 export const reassignUpcoming = (from, to, reason) => rpc('reassign_upcoming', { p_from: from, p_to: to, p_reason: reason });
 export const staffOpenWork = user => rpc('staff_open_work', { p_user: user });
 export const exceptionsReport = (from, to) => rpc('exceptions_report', { p_from: from, p_to: to });
@@ -393,7 +394,7 @@ export async function runBackup(confirmSaved) {
   else saveFile(json, jsonName);
   data.excelFailed = false;
   try {
-    const { backupWorkbook } = await import('./backupxls.js?v=202612161055');
+    const { backupWorkbook } = await import('./backupxls.js?v=202612161125');
     const buf = await (await backupWorkbook(data)).xlsx.writeBuffer();
     await new Promise(r => setTimeout(r, 400)); // some browsers drop a second download that starts in the same instant
     saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), xlsName);

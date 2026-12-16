@@ -1,11 +1,11 @@
 import {
-  state, lineAbsent, frontMarkTechDone, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
-  customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, addInvoice, reopenBooking, requestRefund, decideRefund, reassignLine,
-} from '../store.js?v=202612161055';
-import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612161055';
-import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612161055';
-import { printInvoice, shareInvoice, canShareFiles } from '../invoicedoc.js?v=202612161055';
-import { pickService } from '../picker.js?v=202612161055';
+  state, lineAbsent, worksOn, frontMarkTechDone, fetchBookings, fetchJobCard, searchBookings, fetchClose, setStatus, techName, addLine, confirmLine, setLinePrice, cancelLine, requestDiscount, decideDiscount,
+  customerFlagForBooking, fetchBookingNotes, resolveBookingNote, openNoteBookingIds, addPayment, removePayment, completeBooking, addInvoice, reopenBooking, requestRefund, decideRefund, reassignLine, splitLine,
+} from '../store.js?v=202612161125';
+import { h, toast, errMsg, money, confirmDialog, askDialog, statusBadge, openModal, debounce, setKids, flagBanner } from '../ui.js?v=202612161125';
+import { todayKey, dateKey, addDays, dayRange, fmtDay, fmtDateTime, timeKey, round2, invoiceProblem, jobTotals, minutesOf, minutesToTime } from '../logic.js?v=202612161125';
+import { printInvoice, shareInvoice, canShareFiles } from '../invoicedoc.js?v=202612161125';
+import { pickService } from '../picker.js?v=202612161125';
 
 // Stage A: bookings list + booking detail with the status flow. The full job card (payments, discounts, completion) is Stage B.
 export async function mount(root, { arg } = {}) {
@@ -117,20 +117,87 @@ async function detail(root, id) {
   }
   const asPrompt = (title, body, label, fn, cls = 'primary') => openModal(title, body, [{ label, class: cls, onClick: async close => { await fn(); close(); } }]);
 
+  // One pop-up for every price: accept the technician's proposal, or type another price
   function priceDialog(l) {
+    const proposed = !l.price_confirmed && l.proposed_price != null;
     const qty = l.qty > 1 ? ` (per unit, ×${l.qty})` : '';
-    const price = h('input', { type: 'number', min: '0.01', step: '0.01', value: !l.price_confirmed && l.proposed_price != null ? l.proposed_price : l.price });
-    const reason = h('input', { type: 'text', maxlength: 80, placeholder: 'Reason, e.g. longer hair (needed if the price changes)', value: l.price_reason || (!l.price_confirmed ? l.proposed_reason || '' : '') });
-    asPrompt(`Final price — ${l.name}`, h('div', { class: 'stack' },
-      h('p', { class: 'muted' }, `Starting price ${money(l.list_price)}${qty}. The final price can be higher or lower; any change needs a reason. Leave it as it is if the customer pays the starting price.`),
-      h('label', {}, 'Final price (AED)', price), h('label', {}, 'Reason', reason)),
-      'Save price', async () => {
+    const start = proposed ? Number(l.proposed_price) : Number(l.price);
+    const price = h('input', { type: 'number', min: '0.01', step: '0.01', value: start });
+    const reason = h('input', { type: 'text', maxlength: 80, placeholder: 'Reason, e.g. longer hair', value: l.price_reason || (proposed ? l.proposed_reason || '' : '') });
+    const reasonLbl = h('span', {}, 'Reason');
+    const intro = proposed
+      ? `Starting price ${money(l.list_price)}${qty}. ${techName(l.technician_id)} proposed ${money(l.proposed_price)}${l.proposed_reason ? `: "${l.proposed_reason}"` : ''}.`
+      : `Starting price ${money(l.list_price)}${qty}. The final price can be higher or lower; any change needs a reason. Leave it as it is if the customer pays the starting price.`;
+    let okBtn = null;
+    const sync = () => {
+      const v = Number(price.value), differs = v > 0 && round2(v) !== Number(l.list_price);
+      reasonLbl.textContent = differs ? 'Reason (needed because the price differs from the starting price)' : 'Reason';
+      if (okBtn) okBtn.textContent = !(v > 0) ? 'Save price' : (proposed && round2(v) === start ? `Accept ${money(v)}` : `Save ${money(v)}`);
+    };
+    price.oninput = sync;
+    openModal(`Final price — ${l.name}`, h('div', { class: 'stack' }, h('p', { class: 'muted' }, intro),
+      h('label', {}, 'Final price (AED)', price), h('label', {}, reasonLbl, reason)),
+      [{ label: 'Save price', class: 'primary', onClick: async close => {
         const v = Number(price.value);
         if (!(v > 0)) throw new Error('Enter the final price');
-        if (v !== Number(l.list_price) && !reason.value.trim()) throw new Error('Give a reason for the price change');
+        if (round2(v) !== Number(l.list_price) && !reason.value.trim()) throw new Error('Give a reason for the price change');
         await setLinePrice(l.id, v, reason.value);
-        toast('Price saved', 'success'); load();
-      });
+        toast('Price saved', 'success'); close(); load();
+      } }]);
+    okBtn = document.querySelector('#modal-root .modal-foot .btn.primary'); sync();
+  }
+
+  // Split a finished service between two technicians (each keeps a line with their share)
+  function splitDialog(l, b) {
+    const day = dateKey(new Date(l.start_at));
+    const techs = state.technicians.filter(t => t.active && t.id !== l.technician_id && state.techServices.get(t.id)?.has(l.service_id) && (b.location === 'IS' || t.does_home) && worksOn(t.id, day));
+    if (!techs.length) { toast(`No other technician who does ${l.name} is working that day`, 'error'); return; }
+    const total = Number(l.price);
+    const sel = h('select', {}, ...techs.map(t => h('option', { value: t.id }, t.name)));
+    const mine = h('input', { type: 'number', min: '0.01', step: '0.01' }), other = h('input', { type: 'number', min: '0.01', step: '0.01' });
+    const reason = h('input', { type: 'text', maxlength: 120, placeholder: 'e.g. Both worked on it together', value: 'Both technicians worked on it together' });
+    const check = h('div', { class: 'sum-check' });
+    const setMine = v => { mine.value = round2(v).toFixed(2); other.value = round2(total - round2(v)).toFixed(2); sync(); };
+    const sync = () => {
+      const a = Number(mine.value), c = Number(other.value), ok = a > 0 && c > 0 && Math.abs(a + c - total) < 0.005;
+      check.className = `sum-check ${ok ? 'ok' : 'bad'}`;
+      check.textContent = `${money(a || 0)} + ${money(c || 0)} = ${money(round2((a || 0) + (c || 0)))} ${ok ? '✓ matches the service price' : `✗ must be ${money(total)}`}`;
+    };
+    mine.oninput = () => { other.value = Math.max(0, round2(total - Number(mine.value || 0))).toFixed(2); sync(); };
+    other.oninput = sync;
+    setMine(total / 2);
+    const quick = [[50, 50], [60, 40], [70, 30]].map(([p, q]) => h('button', { class: 'btn small', type: 'button', onclick: () => setMine(total * p / 100) }, `${p} / ${q}`));
+    openModal(`Split ${l.name} (${money(total)})`, h('div', { class: 'stack' },
+      h('p', { class: 'muted' }, 'The service stays one job at the same time. The price is shared so each technician gets credit for their part. The total does not change.'),
+      h('div', { class: 'split-row' }, h('div', {}, h('strong', {}, techName(l.technician_id)), h('span', { class: 'muted small' }, ' current technician')), mine),
+      h('div', { class: 'split-row' }, h('div', {}, sel, h('div', { class: 'muted small' }, `Only technicians who do ${l.name} and work that day`)), other),
+      h('div', { class: 'row gap' }, h('span', { class: 'muted small' }, 'Quick split:'), ...quick), check,
+      field('Reason (kept in the audit log)', reason),
+      h('p', { class: 'hint' }, b.invoices?.some(i => i.kind === 'invoice' && !i.credited_by) ? 'When you complete the job card again, the old invoice is cancelled by a credit note for the full amount and a new invoice is issued.' : 'The invoice is issued with both lines when you complete the job card.')),
+      [{ label: 'Split', class: 'primary', onClick: async close => {
+        if (!reason.value.trim()) throw new Error('Give a reason');
+        await splitLine(l.id, sel.value, Number(mine.value), Number(other.value), reason.value.trim());
+        toast('Service split', 'success'); close(); load();
+      } }]);
+  }
+
+  // "More ▾": the less-used line actions live in one menu so each line keeps one or two buttons
+  function moreBtn(items) {
+    return h('button', { class: 'btn small', 'aria-haspopup': 'menu', onclick: ev => {
+      ev.stopPropagation();
+      document.querySelectorAll('.more-menu').forEach(m => m.remove());
+      const r = ev.currentTarget.getBoundingClientRect();
+      const menu = h('div', { class: 'more-menu', role: 'menu' }, items.map(it => h('button', { class: `more-item${it.danger ? ' danger' : ''}`, role: 'menuitem', onclick: () => { menu.remove(); it.fn(); } },
+        h('span', {}, it.label), it.hint ? h('small', {}, it.hint) : null)));
+      document.body.append(menu);
+      const w = menu.offsetWidth, ht = menu.offsetHeight;
+      menu.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w))}px`;
+      menu.style.top = `${r.bottom + ht + 12 > window.innerHeight ? Math.max(8, r.top - ht - 4) : r.bottom + 4}px`;
+      const off = e => { if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener('click', off, true); document.removeEventListener('keydown', esc, true); window.removeEventListener('scroll', gone, true); } };
+      const esc = e => { if (e.key === 'Escape') off({ target: document.body }); };
+      const gone = () => off({ target: document.body });
+      setTimeout(() => { document.addEventListener('click', off, true); document.addEventListener('keydown', esc, true); window.addEventListener('scroll', gone, true); });
+    } }, 'More ▾');
   }
 
   function cancelBookingDialog(b, status) {
@@ -271,14 +338,17 @@ async function detail(root, id) {
       const cancelled = l.status === 'cancelled';
       const acts = [];
       if (!cancelled && l.confirmed && l.price_type === 'from' && !l.combo_id && front && open) {
-        if (!l.price_confirmed && l.proposed_price != null) acts.push(btn(`Accept ${money(l.proposed_price)}`, 'small primary', () => act(() => setLinePrice(l.id, Number(l.proposed_price), l.proposed_reason || ''), 'Final price confirmed')), btn('Change price', 'small', () => priceDialog(l)));
-        else acts.push(btn(l.price_confirmed ? 'Edit price' : 'Set price', l.price_confirmed ? 'small' : 'small primary', () => priceDialog(l)));
+        const proposedPrice = !l.price_confirmed && l.proposed_price != null;
+        acts.push(btn(proposedPrice ? 'Review price' : (l.price_confirmed ? 'Edit price' : 'Set price'), l.price_confirmed ? 'small' : 'small primary', () => priceDialog(l)));
       }
       if (!cancelled && !l.confirmed && front && open) acts.push(btn('Confirm', 'small primary', () => act(() => confirmLine(l.id, true), 'Extra confirmed')), btn('Reject', 'small danger-ghost', () => rejectExtra(l)));
       const autoExtra = !cancelled && l.confirmed && l.kind === 'additional' && l.reported_by === 'technician' && !completed;
       if (autoExtra && front) acts.push(btn('Reject', 'small danger-ghost', () => rejectExtra(l)));
-      if (!cancelled && l.confirmed && front && !['Cancelled', 'No Show', 'Completed'].includes(b.status)) acts.push(btn('Reassign', 'small', () => reassignDialog(l, b)));
-      if (!cancelled && l.confirmed && canCancelLine) acts.push(btn('Cancel', 'small danger-ghost', () => cancelLineDialog(l, b)));
+      const menu = [];
+      if (!cancelled && l.confirmed && front && b.status === 'Service Done' && !l.combo_id && l.qty === 1) menu.push({ label: 'Split with another technician', hint: 'Two technicians did this service together', fn: () => splitDialog(l, b) });
+      if (!cancelled && l.confirmed && front && !['Cancelled', 'No Show', 'Completed'].includes(b.status)) menu.push({ label: 'Reassign to another technician', hint: 'Only if they have not started', fn: () => reassignDialog(l, b) });
+      if (!cancelled && l.confirmed && canCancelLine) menu.push({ label: 'Cancel this service', danger: true, fn: () => cancelLineDialog(l, b) });
+      if (menu.length) acts.push(moreBtn(menu));
       return h('tr', { class: `${cancelled ? 'line-cancelled' : ''}${(autoExtra || (!l.confirmed && !cancelled)) ? ' line-review' : ''}` },
         h('td', {}, `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`, h('div', { class: 'muted small' }, `${l.code}${l.combo_code ? ` · combo ${l.combo_code}` : ''}${l.kind === 'additional' ? ' · extra' : ''}`, l.added_at_arrival ? h('span', { class: 'tag-arrival' }, 'Added at arrival') : null),
           cancelled ? h('div', { class: 'small error' }, `Cancelled: ${l.cancel_reason}`) : null,
