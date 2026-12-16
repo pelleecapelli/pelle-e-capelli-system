@@ -1,8 +1,8 @@
-import { state, reportData, commissionDays, receptionBonusDays, exceptionsReport, salonName } from '../store.js?v=202612161813';
-import { h, toast, errMsg, setKids } from '../ui.js?v=202612161813';
-import { todayKey, addDays, startOfWeek, fmtDay } from '../logic.js?v=202612161813';
-import { printDoc } from '../printdoc.js?v=202612161813';
-import { downloadXlsx } from '../xlsx.js?v=202612161813';
+import { state, reportData, commissionDays, receptionBonusDays, exceptionsReport, salonName } from '../store.js?v=202612161819';
+import { h, toast, errMsg, setKids } from '../ui.js?v=202612161819';
+import { todayKey, addDays, startOfWeek, fmtDay } from '../logic.js?v=202612161819';
+import { printDoc } from '../printdoc.js?v=202612161819';
+import { downloadXlsx } from '../xlsx.js?v=202612161819';
 
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 const num = v => Number(v || 0);
@@ -216,7 +216,7 @@ export async function mount(root) {
     const rep = REPORTS.find(r => r.id === S.rep), res = S.result;
     setKids(out,
       h('div', { class: 'rep-head' }, h('div', {}, h('h3', {}, rep.title), h('div', { class: 'muted' }, rangeText(), rep.compare && res.compareLabel ? ` · compared with ${res.compareLabel}` : '')),
-        h('div', { class: 'row gap wrap rep-dl' }, h('button', { class: rep.id === 'full' ? 'btn primary' : 'btn', type: 'button', onclick: () => exportExcel(rep, res) }, h('span', { class: 'dl-long' }, 'Download '), 'Excel'), h('button', { class: 'btn', type: 'button', onclick: () => exportPDF(rep, res) }, h('span', { class: 'dl-long' }, 'Download '), 'PDF'))),
+        h('div', { class: 'row gap wrap rep-dl' }, h('button', { class: rep.id === 'full' ? 'btn primary' : 'btn', type: 'button', onclick: () => exportExcel(rep, res) }, h('span', { class: 'dl-long' }, 'Download\u00a0'), 'Excel'), h('button', { class: 'btn', type: 'button', onclick: () => exportPDF(rep, res) }, h('span', { class: 'dl-long' }, 'Download\u00a0'), 'PDF'))),
       h('div', { class: 'kpis' }, res.kpis.map(k => h('div', { class: 'kpi' }, h('strong', {}, k.v), h('span', {}, k.l), delta(k)))),
       res.tables.map(t => h('section', { class: 'card' }, h('h3', {}, t.title), tableEl(t))),
       res.note ? h('p', { class: 'hint' }, res.note) : null);

@@ -1,8 +1,8 @@
-import { state, fetchBookings, techName, fetchApprovals, dashboardData, dashboardExtra, commissionDays, fetchSalonTarget, dashboardHourly, fetchTipsOwed, fetchPayouts } from '../store.js?v=202612161813';
-import { h, toast, errMsg, statusBadge, money, setKids } from '../ui.js?v=202612161813';
-import { loadAttention } from '../absence.js?v=202612161813';
-import { todayKey, addDays, dayRange, timeKey } from '../logic.js?v=202612161813';
-import { barChart, hBars, hBarsTarget, meter, lineChart, donut, stackBar, heatmap, stackCols, ring, PAL } from '../charts.js?v=202612161813';
+import { state, fetchBookings, techName, fetchApprovals, dashboardData, dashboardExtra, commissionDays, fetchSalonTarget, dashboardHourly, fetchTipsOwed, fetchPayouts } from '../store.js?v=202612161819';
+import { h, toast, errMsg, statusBadge, money, setKids } from '../ui.js?v=202612161819';
+import { loadAttention } from '../absence.js?v=202612161819';
+import { todayKey, addDays, dayRange, timeKey } from '../logic.js?v=202612161819';
+import { barChart, hBars, hBarsTarget, meter, lineChart, donut, stackBar, heatmap, stackCols, ring, PAL } from '../charts.js?v=202612161819';
 
 const dayLabel = k => String(+k.slice(8, 10));
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
