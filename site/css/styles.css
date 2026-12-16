@@ -781,3 +781,7 @@ td.acts .btn, td.acts button { margin: .1rem .15rem; }
 .view > :empty, .stack > :empty, .jc-grid > :empty { display: none; }
 .card > * + * { margin-top: .55rem; }
 .kpi5, .kpis.kpi5, .stat-grid, .grid2, .when-bar { gap: .55rem; }
+/* no stray margins on items inside rows and grids (the container gap is the only spacing), and cards size to their content */
+.chart-grid > *, .dash-row > *, .rep-out > *, .rep-grid > *, .jc-grid > *, .booking-grid > *, .kpis > *, .grid2 > *, .cal-toolbar > *, .jc-bar > *, .row > *, .page-head > * { margin-top: 0 !important; margin-bottom: 0 !important; }
+.chart-grid, .dash-row { align-items: start; }
+.rep-head > * { margin-bottom: 0 !important; }
