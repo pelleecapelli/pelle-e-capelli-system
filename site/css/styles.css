@@ -836,3 +836,8 @@ html, body { overscroll-behavior-y: none; }
   .side-head .side-toggle { display: none; }
   .side-head { padding-top: calc(.75rem + env(safe-area-inset-top)); }
 }
+
+/* DASHBOARD: Revenue by hour and Daily target are the same height; the donut stays centred in its card */
+.dash-row.r21 { align-items: stretch; }
+.dash-row.r21 > .card { display: flex; flex-direction: column; }
+.dash-row.r21 > .card:last-child > :last-child { margin-top: auto; margin-bottom: auto; }
