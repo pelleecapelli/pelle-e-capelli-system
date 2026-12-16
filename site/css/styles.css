@@ -568,7 +568,7 @@ fieldset .check { width: auto; display: flex; }
 .chip.on, .chip.on:hover, .jc-chip.on, .jc-chip.on:hover, .rep-chips .chip.on { background: var(--navy); color: #fff; }
 .jc-chip span { background: rgba(26,26,46,.08); }
 /* buttons: squarer, dark outline, bold. Red = the main action */
-.btn { border: 1.5px solid var(--navy); border-radius: 6px; color: var(--navy); font-weight: 700; background: #fff; }
+.btn { border: 1.5px solid #c3c8dc; border-radius: 6px; color: var(--navy); font-weight: 700; background: #fff; }
 .btn:hover { background: #f1eee6; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); } .btn.primary:hover { background: var(--accent); }
 .btn.danger { background: #b42318; border-color: #b42318; color: #fff; } .btn.danger:hover { background: #b42318; filter: brightness(.95); }

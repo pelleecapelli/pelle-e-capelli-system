@@ -1,6 +1,6 @@
-import { state } from './store.js?v=202612161045';
-import { h, openModal, money, setKids, priceCell, categoryChips, categoriesOf } from './ui.js?v=202612161045';
-import { rankServices, priceFor } from './logic.js?v=202612161045';
+import { state } from './store.js?v=202612161048';
+import { h, openModal, money, setKids, priceCell, categoryChips, categoriesOf } from './ui.js?v=202612161048';
+import { rankServices, priceFor } from './logic.js?v=202612161048';
 
 // Type-ahead service chooser in a pop-up (top 5 matches). onPick(service) is called when a row is clicked.
 export function pickService({ loc = 'IS', title = 'Add a service', onPick, filter = () => true }) {
