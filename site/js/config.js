@@ -2,6 +2,7 @@
 // (Supabase dashboard → Project Settings → API).
 // The anon key is designed to be public: the data is protected by login + row-level security.
 export const CONFIG = {
+  ENV: 'live',                  // 'test' on the test server (shows a red banner)
   SUPABASE_URL: 'https://aiqxhaumpclclminvzrm.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_qZHTyvgTVnb-AgBsi7_m4g_MfiSb0TY',
 

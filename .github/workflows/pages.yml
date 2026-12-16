@@ -1,8 +1,10 @@
 name: Deploy to GitHub Pages
 
+# Live site  = the `main` branch      (https://<owner>.github.io/<repo>/)
+# Test site  = the `staging` branch   (https://<owner>.github.io/<repo>/test/)  -> uses site/js/config.test.js
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
   workflow_dispatch:
 
 permissions:
@@ -22,9 +24,26 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: main
+          path: live
+      - name: Get the staging branch (falls back to main if it does not exist yet)
+        run: |
+          if git ls-remote --exit-code --heads "https://github.com/${{ github.repository }}.git" staging >/dev/null 2>&1; then
+            git clone --depth 1 --branch staging "https://github.com/${{ github.repository }}.git" stg
+          else
+            cp -r live stg
+          fi
+      - name: Assemble the site (live at the root, test under /test/)
+        run: |
+          mkdir -p out/test
+          cp -r live/site/. out/
+          cp -r stg/site/. out/test/
+          if [ -f stg/site/js/config.test.js ]; then cp stg/site/js/config.test.js out/test/js/config.js; fi
+          rm -f out/js/config.test.js out/test/js/config.test.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: ./site
+          path: ./out
       - id: deployment
         uses: actions/deploy-pages@v4

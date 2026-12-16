@@ -4,6 +4,14 @@ import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=
 import { icon } from './icons.js?v=202612160050';
 import { todayKey, weekdayOf } from './logic.js?v=202612160050';
 
+if (CONFIG.ENV === 'test') {
+  document.title = 'TEST · ' + document.title;
+  const bar = document.createElement('div');
+  bar.textContent = 'TEST SERVER · fake data only · not the real salon system';
+  bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#b3261e;color:#fff;font:700 12px/1 system-ui,sans-serif;text-align:center;padding:6px 8px;letter-spacing:.04em;pointer-events:none';
+  document.body.append(bar); document.body.style.paddingTop = '24px';
+}
+
 const ROUTES = {
   dashboard: { label: 'Dashboard',   icon: 'dashboard', roles: ['reception', 'manager', 'technician', 'owner'], load: () => import('./views/dashboard.js?v=' + BUILD) },
   booking:   { group: 'Front desk', icon: 'booking', label: 'New booking', roles: ['reception', 'manager'],               load: () => import('./views/booking.js?v=' + BUILD) },
