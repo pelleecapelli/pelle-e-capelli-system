@@ -1,7 +1,7 @@
-import { state, fetchBookings, setStatus, techName, addLine, proposePrice, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612161048';
-import { pickService } from '../picker.js?v=202612161048';
-import { h, toast, errMsg, openModal, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612161048';
-import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612161048';
+import { state, fetchBookings, setStatus, techName, addLine, proposePrice, technicianJobSummary, customerFlagForBooking, addBookingNote, fetchBookingNotes } from '../store.js?v=202612161052';
+import { pickService } from '../picker.js?v=202612161052';
+import { h, toast, errMsg, openModal, statusBadge, money, flagBanner, setKids } from '../ui.js?v=202612161052';
+import { todayKey, dateKey, addDays, dayRange, timeKey, fmtDay, fmtDateTime } from '../logic.js?v=202612161052';
 
 // Start: the technician sees the services (including any changed at arrival) and presses Start to acknowledge them
 function startDialog(b, mine) {

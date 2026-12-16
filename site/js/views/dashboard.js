@@ -1,8 +1,8 @@
-import { state, fetchBookings, techName, fetchApprovals, dashboardData, dashboardExtra, commissionDays, fetchSalonTarget, dashboardHourly, fetchTipsOwed, fetchPayouts } from '../store.js?v=202612161048';
-import { h, toast, errMsg, statusBadge, money, setKids } from '../ui.js?v=202612161048';
-import { loadAttention } from '../absence.js?v=202612161048';
-import { todayKey, addDays, dayRange, timeKey } from '../logic.js?v=202612161048';
-import { barChart, hBars, hBarsTarget, meter, lineChart, donut, stackBar, heatmap, stackCols, ring, PAL } from '../charts.js?v=202612161048';
+import { state, fetchBookings, techName, fetchApprovals, dashboardData, dashboardExtra, commissionDays, fetchSalonTarget, dashboardHourly, fetchTipsOwed, fetchPayouts } from '../store.js?v=202612161052';
+import { h, toast, errMsg, statusBadge, money, setKids } from '../ui.js?v=202612161052';
+import { loadAttention } from '../absence.js?v=202612161052';
+import { todayKey, addDays, dayRange, timeKey } from '../logic.js?v=202612161052';
+import { barChart, hBars, hBarsTarget, meter, lineChart, donut, stackBar, heatmap, stackCols, ring, PAL } from '../charts.js?v=202612161052';
 
 const dayLabel = k => String(+k.slice(8, 10));
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
@@ -77,13 +77,14 @@ export async function mount(root) {
     const series = [{ name: 'This period', color: PAL[0], points: days.map(d => ({ label: dayLabel(d.day), value: Number(d.revenue), tip: `${d.day}: ${money(d.revenue)}` })) }];
     if (S.cmp && pdays.length) series.push({ name: 'Previous period', color: '#9aa2c4', dash: true, points: pdays.map(d => ({ label: dayLabel(d.day), value: Number(d.revenue), tip: `${d.day}: ${money(d.revenue)}` })) });
     const todayIdx = days.findIndex(d => d.day === today);
+    const stH = state.settings || {}, hrOpen = parseInt(String(stH.open_time || '10:00'), 10), hrClose = Math.max(hrOpen + 1, parseInt(String(stH.close_time || '20:00'), 10));
     let hourly = null; if (!S.span) hourly = await dashboardHourly(today).catch(() => null);
     const todayRev = sum(days.filter(d => d.day === today), d => d.revenue), dt = Number(target?.daily_target || 0);
     const metDays = dt > 0 ? days.filter(d => Number(d.revenue) >= dt).length : 0;
     out.push(h('div', { class: 'dash-row r21' },
       h('section', { class: 'card chart-card' }, h('h3', {}, hourly ? 'Revenue by hour' : 'Revenue trend'), h('div', { class: 'sub' }, hourly ? 'Today against the same weekday last week · before VAT' : `Daily, before VAT${S.cmp ? ' · against the previous period' : ''} · today marked`),
-        hourly ? lineChart([{ name: 'Today', color: PAL[0], points: (hourly.today || []).filter(p => p.hour >= 9 && p.hour <= 22).map(p => ({ label: String(p.hour), value: Number(p.revenue), tip: `${p.hour}:00 — ${money(p.revenue)}` })) },
-          { name: 'Same weekday last week', color: '#9aa2c4', dash: true, points: (hourly.previous || []).filter(p => p.hour >= 9 && p.hour <= 22).map(p => ({ label: String(p.hour), value: Number(p.revenue), tip: `${p.hour}:00 — ${money(p.revenue)}` })) }], { title: 'Revenue by hour', fmt: kfmt, W: 720 })
+        hourly ? lineChart([{ name: 'Today', color: PAL[0], points: (hourly.today || []).filter(p => p.hour >= hrOpen && p.hour <= hrClose).map(p => ({ label: String(p.hour), value: Number(p.revenue), tip: `${p.hour}:00 — ${money(p.revenue)}` })) },
+          { name: 'Same weekday last week', color: '#9aa2c4', dash: true, points: (hourly.previous || []).filter(p => p.hour >= hrOpen && p.hour <= hrClose).map(p => ({ label: String(p.hour), value: Number(p.revenue), tip: `${p.hour}:00 — ${money(p.revenue)}` })) }], { title: 'Revenue by hour', fmt: kfmt, W: 720 })
           : lineChart(series, { title: 'Revenue trend', fmt: kfmt, W: 720, mark: todayIdx >= 0 ? todayIdx : null }),
         h('div', { class: 'chart-key' }, (hourly ? [{ name: 'Today', color: PAL[0] }, { name: 'Same weekday last week', color: '#9aa2c4' }] : series).map(x => h('span', {}, h('i', { style: `background:${x.color}` }), x.name)))),
       h('section', { class: 'card chart-card' }, h('h3', {}, 'Daily target'),
