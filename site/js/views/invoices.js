@@ -1,9 +1,9 @@
 // Invoices page: every tax invoice and credit note, searchable, with totals and Export Excel.
-import { sb } from '../store.js?v=202612161737';
-import { h, toast, errMsg, money, setKids, pager, pageSlice } from '../ui.js?v=202612161737';
-import { todayKey, addDays, fmtDateTime } from '../logic.js?v=202612161737';
-import { printInvoice } from '../invoicedoc.js?v=202612161737';
-import { downloadSheet } from '../xlsx.js?v=202612161737';
+import { sb } from '../store.js?v=202612161748';
+import { h, toast, errMsg, money, setKids, pager, pageSlice } from '../ui.js?v=202612161748';
+import { todayKey, addDays, fmtDateTime } from '../logic.js?v=202612161748';
+import { printInvoice } from '../invoicedoc.js?v=202612161748';
+import { downloadSheet } from '../xlsx.js?v=202612161748';
 
 const n2 = v => Number(v || 0);
 const dayStart = d => `${d}T00:00:00+04:00`;

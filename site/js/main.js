@@ -1,9 +1,10 @@
-import { CONFIG } from './config.js?v=202612161737';
-const BUILD = '202612161737'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612161737';
-import { icon } from './icons.js?v=202612161737';
-import * as notify from './notify.js?v=202612161737';
-import { todayKey, weekdayOf } from './logic.js?v=202612161737';
+import { CONFIG } from './config.js?v=202612161748';
+const BUILD = '202612161748'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612161748';
+import { icon } from './icons.js?v=202612161748';
+import * as notify from './notify.js?v=202612161748';
+import { startPhoneFilters } from './phonefilters.js?v=202612161748';
+import { todayKey, weekdayOf } from './logic.js?v=202612161748';
 
 if (CONFIG.ENV === 'test') {
   document.title = 'TEST · ' + document.title;
@@ -288,5 +289,6 @@ else if (!window.supabase) { show(loginEl); loginEl.replaceChildren(h('div', { c
 else {
   store = await import('./store.js?v=' + BUILD);
   store.sb.auth.onAuthStateChange(evt => { if (evt === 'SIGNED_OUT' && appEl.hidden === false) showLogin(); });
+  startPhoneFilters();
   await boot();
 }
