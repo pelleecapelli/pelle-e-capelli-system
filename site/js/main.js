@@ -1,8 +1,9 @@
-import { CONFIG } from './config.js?v=202612161330';
-const BUILD = '202612161330'; // bump on every release so browsers fetch fresh screens
-import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612161330';
-import { icon } from './icons.js?v=202612161330';
-import { todayKey, weekdayOf } from './logic.js?v=202612161330';
+import { CONFIG } from './config.js?v=202612161504';
+const BUILD = '202612161504'; // bump on every release so browsers fetch fresh screens
+import { h, toast, errMsg, debounce, openModal, confirmDialog } from './ui.js?v=202612161504';
+import { icon } from './icons.js?v=202612161504';
+import * as notify from './notify.js?v=202612161504';
+import { todayKey, weekdayOf } from './logic.js?v=202612161504';
 
 if (CONFIG.ENV === 'test') {
   document.title = 'TEST · ' + document.title;
@@ -109,7 +110,7 @@ function startIdle() {
   const mins = ['manager', 'owner'].includes(role) ? (s.idle_minutes_manager || 30) : (s.idle_minutes_staff || 60);
   idleReset = () => {
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(async () => { idleTimer = null; unsubscribe(); current?.destroy?.(); current = null; try { await store.signOut(); } catch { /* ignore */ } showLogin(`You were signed out after ${mins} minutes without activity.`); }, mins * 60000);
+    idleTimer = setTimeout(async () => { idleTimer = null; notify.unmountBell(); unsubscribe(); current?.destroy?.(); current = null; try { await store.signOut(); } catch { /* ignore */ } showLogin(`You were signed out after ${mins} minutes without activity.`); }, mins * 60000);
   };
   if (!idleBound) { ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'].forEach(ev => window.addEventListener(ev, () => { if (idleTimer) idleReset?.(); }, { passive: true })); idleBound = true; }
   idleReset();
@@ -189,14 +190,15 @@ function buildShell() {
   const menu = h('div', { class: 'usermenu', hidden: true },
     h('div', { class: 'um-id' }, h('strong', {}, display), h('span', {}, store.state.user.email || ''), h('span', { class: 'pill' }, profile.role)),
     profile.role === 'manager' ? h('button', { class: 'um-out', type: 'button', onclick: () => { menu.hidden = true; passwordDialog(); } }, icon('staff'), 'Change my password') : null,
-    h('button', { class: 'um-out', type: 'button', onclick: async () => { unsubscribe(); current?.destroy?.(); current = null; await store.signOut(); showLogin(); } }, icon('signout'), 'Sign out'));
+    notify.pushMenuItem(),
+    h('button', { class: 'um-out', type: 'button', onclick: async () => { notify.unmountBell(); unsubscribe(); current?.destroy?.(); current = null; await store.signOut(); showLogin(); } }, icon('signout'), 'Sign out'));
   const userBtn = h('button', { class: 'userbtn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { e.stopPropagation(); const open = menu.hidden; menu.hidden = !open; userBtn.setAttribute('aria-expanded', String(open)); } },
     h('span', { class: 'avatar' }, initials), h('span', { class: 'ub-text' }, h('strong', {}, display), h('small', {}, profile.role)), icon('chevron'));
   document.addEventListener('click', () => { menu.hidden = true; userBtn.setAttribute('aria-expanded', 'false'); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') menu.hidden = true; });
   const header = h('header', { class: 'app-header' },
     h('button', { class: 'menu-btn', type: 'button', 'aria-label': 'Open the menu', onclick: () => shell.classList.add('open') }, icon('menu')),
-    logo, h('div', { class: 'brand' }, name), h('div', { class: 'grow' }), h('div', { class: 'user' }, userBtn, menu));
+    logo, h('div', { class: 'brand' }, name), h('div', { class: 'grow' }), notify.mountBell(), h('div', { class: 'user' }, userBtn, menu));
 
   appEl.replaceChildren(header, shell);
   shell.append(side, h('div', { class: 'backdrop', onclick: closeDrawer }),

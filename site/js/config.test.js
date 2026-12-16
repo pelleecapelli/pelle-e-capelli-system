@@ -7,6 +7,8 @@ export const CONFIG = {
   SUPABASE_URL: 'https://tssrzcemxmkcbfsicrhd.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_AB4OJu-PwhbO8KYxQ34p1w_dfhQiAVy',
 
+  VAPID_PUBLIC_KEY: 'BEO6Hj4P_0f-RJbpwDE4sDVYS2gbKBPH-Ebq9I9OggBOGGovAHeJ_5Km0tS8s_cQrhVrFZZVOHHMRjjrkLf_d9s',   // public key for phone notifications (the private key lives only in Supabase)
+
   LOGO_URL: '',                 // e.g. 'assets/logo.png' once the logo file is added to the site folder; empty = placeholder
   SALON_NAME: 'Pelle E Capelli',   // fallback; the live name comes from Setup → Salon settings
   TZ: 'Asia/Dubai',             // all times are shown in this zone

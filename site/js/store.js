@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=202612161330';
-import { dayRange, phoneKey, dateKey, weekdayOf, addDays, todayKey } from './logic.js?v=202612161330';
+import { CONFIG } from './config.js?v=202612161504';
+import { dayRange, phoneKey, dateKey, weekdayOf, addDays, todayKey } from './logic.js?v=202612161504';
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
@@ -234,7 +234,7 @@ export const completeBooking = (id, tips = [], billTo = {}) => rpc('complete_boo
 export const addInvoice = (id, invoiceNo, posTotal) => rpc('add_invoice', { p_booking: id, p_invoice_no: invoiceNo, p_pos_total: posTotal });
 export const dayInvoiceIssues = day => rpc('day_invoice_issues', { p_day: day });
 // the website needs the database to be at this patch (see Setup, Database version)
-export const REQUIRED_PATCH = 34;
+export const REQUIRED_PATCH = 35;
 export async function dbPatchLevel() { try { return Number(await rpc('db_patch_level')) || 0; } catch { return 0; } }
 export async function fetchPatchLog() { return ok(await sb.from('patch_log').select('*').order('patch', { ascending: false })); }
 export const reopenBooking = (id, reason) => rpc('reopen_booking', { p_booking: id, p_reason: reason });
@@ -394,7 +394,7 @@ export async function runBackup(confirmSaved) {
   else saveFile(json, jsonName);
   data.excelFailed = false;
   try {
-    const { backupWorkbook } = await import('./backupxls.js?v=202612161330');
+    const { backupWorkbook } = await import('./backupxls.js?v=202612161504');
     const buf = await (await backupWorkbook(data)).xlsx.writeBuffer();
     await new Promise(r => setTimeout(r, 400)); // some browsers drop a second download that starts in the same instant
     saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), xlsName);
@@ -427,3 +427,13 @@ export async function mfaVerify(factorId, code) {
   const { error: e2 } = await sb.auth.mfa.verify({ factorId, challengeId: ch.id, code: String(code).trim() });
   if (e2) throw e2;
 }
+
+// Notifications (Patch 35)
+export async function fetchNotifications(limit = 40) {
+  const { data, error } = await sb.from('notifications').select('id,tag,title,body,link,booking_id,created_at,read_at').order('created_at', { ascending: false }).limit(limit);
+  if (error) throw error; return data || [];
+}
+export const markNotificationsRead = ids => rpc('notifications_mark_read', { p_ids: ids || null });
+export const notificationsTick = () => rpc('notifications_tick', {});
+export const pushSubscribe = (endpoint, p256dh, auth, label) => rpc('push_subscribe', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_label: label });
+export const pushUnsubscribe = endpoint => rpc('push_unsubscribe', { p_endpoint: endpoint });
