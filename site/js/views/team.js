@@ -1,7 +1,7 @@
-import { state, techName, commissionDays, receptionBonusDays, fetchTipsOwed, fetchPayouts, payOutTips, signoffPayout } from '../store.js?v=202612161837';
-import { downloadXlsx } from '../xlsx.js?v=202612161837';
-import { h, toast, errMsg, money, confirmDialog, openModal } from '../ui.js?v=202612161837';
-import { todayKey, addDays, startOfWeek, fmtDay, fmtDateTime } from '../logic.js?v=202612161837';
+import { state, techName, commissionDays, receptionBonusDays, fetchTipsOwed, fetchPayouts, payOutTips, signoffPayout } from '../store.js?v=202612161839';
+import { downloadXlsx } from '../xlsx.js?v=202612161839';
+import { h, toast, errMsg, money, confirmDialog, openModal } from '../ui.js?v=202612161839';
+import { todayKey, addDays, startOfWeek, fmtDay, fmtDateTime } from '../logic.js?v=202612161839';
 
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
 
@@ -23,7 +23,7 @@ export async function mount(root) {
     const seg = (p, label) => h('button', { class: `seg${S.preset === p ? ' active' : ''}`, type: 'button', onclick: () => setPreset(p) }, label);
     const f = h('input', { type: 'date', value: S.from, 'aria-label': 'From', onchange: () => { S.preset = 'custom'; S.from = f.value; load(); } });
     const t = h('input', { type: 'date', value: S.to, 'aria-label': 'To', onchange: () => { S.preset = 'custom'; S.to = t.value; load(); } });
-    controls.replaceChildren(h('div', { class: 'range' }, seg('today', 'Today'), seg('week', 'This week'), seg('month', 'This month')), h('div', { style: 'width:150px' }, f), '–', h('div', { style: 'width:150px' }, t));
+    controls.replaceChildren(h('div', { class: 'range' }, seg('today', 'Today'), seg('week', 'This week'), seg('month', 'This month')), h('div', { style: 'width:150px', class: 'team-date' }, h('span', { class: 'rep-date-lbl' }, 'From'), f), h('span', { class: 'team-dash' }, '–'), h('div', { style: 'width:150px', class: 'team-date' }, h('span', { class: 'rep-date-lbl' }, 'To'), t));
   }
 
   async function load() {
