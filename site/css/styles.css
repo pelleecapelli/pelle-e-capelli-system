@@ -865,3 +865,13 @@ html, body { overscroll-behavior-y: none; }
   .phone-pick-select { width: 100%; min-height: 44px; font: inherit; font-size: 1rem; font-weight: 600; color: var(--ink, #1a1a2e); padding: .45rem 2rem .45rem .8rem; border: 1px solid #d6d1c4; border-radius: 10px; background-color: #fff; }
   .has-pick { display: none !important; }
 }
+
+/* PHONE: calendar toolbar row and the Performance heading (desktop unchanged) */
+.cal-navrow { display: contents; } .seg-ico { display: none; }
+@media (max-width: 820px) {
+  .cal-navrow { display: flex; align-items: center; gap: .4rem; flex: 1 1 100%; flex-wrap: nowrap; }
+  .cal-navrow .btn { padding-left: .6rem; padding-right: .6rem; flex: 0 0 auto; }
+  .cal-navrow input[type=date] { flex: 1 1 0; min-width: 0; width: auto; font-size: .85rem; padding-left: .3rem; padding-right: .3rem; }
+  .cal-viewseg .seg { padding: .45rem .7rem; } .cal-viewseg .seg-txt { display: none; } .cal-viewseg .seg-ico { display: inline-flex; } .cal-viewseg .ico { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .perf-head { flex-direction: column; align-items: stretch; gap: .2rem; } .perf-head h3 { margin: .2rem 0 0; } .perf-head .phone-pick { margin-top: 0; }
+}

@@ -1,9 +1,10 @@
-import { state, fetchBookings, isFrontDesk, techName, worksOn, lineAbsent } from '../store.js?v=202612161750';
-import { h, toast, errMsg, money, statusBadge, setKids, debounce } from '../ui.js?v=202612161750';
+import { state, fetchBookings, isFrontDesk, techName, worksOn, lineAbsent } from '../store.js?v=202612161752';
+import { icon } from '../icons.js?v=202612161752';
+import { h, toast, errMsg, money, statusBadge, setKids, debounce } from '../ui.js?v=202612161752';
 import {
   todayKey, addDays, startOfWeek, dayRange, fmtDay, timeKey, minutesOf, minutesToTime, weekdayOf,
   layoutLanes, dateKey, WEEKDAYS, jobTotals,
-} from '../logic.js?v=202612161750';
+} from '../logic.js?v=202612161752';
 
 const PPM = 1.5; // pixels per minute (45px per half hour)
 
@@ -175,7 +176,7 @@ export async function mount(root) {
       : h('div', { class: 'jc-empty' }, S.bookings.length ? 'No bookings match.' : `No bookings for this ${S.mode}.`));
   }
 
-  const viewBtns = ['calendar', 'list'].map(v => h('button', { class: 'seg', type: 'button', onclick: () => { S.view = v; try { sessionStorage.setItem('calView', v); } catch { /* ignore */ } draw(); } }, v === 'calendar' ? 'Calendar' : 'List'));
+  const viewBtns = ['calendar', 'list'].map(v => h('button', { class: 'seg', type: 'button', onclick: () => { S.view = v; try { sessionStorage.setItem('calView', v); } catch { /* ignore */ } draw(); } }, h('span', { class: 'seg-txt' }, v === 'calendar' ? 'Calendar' : 'List'), h('span', { class: 'seg-ico' }, icon(v === 'calendar' ? 'calendar' : 'list'))));
   const legend = h('div', { class: 'legend' },
       ...['Confirmed', 'Arrived', 'In Progress', 'Service Done', 'Completed'].map(s => h('span', { class: `badge st-${s.toLowerCase().replace(/\s+/g, '-')}` }, s)),
       front ? h('span', { class: 'muted' }, 'Click an empty slot to start a booking · click a booking to open its job card') : null);
@@ -190,11 +191,12 @@ export async function mount(root) {
     h('div', { class: 'cal-toolbar' },
       h('h2', { class: 'view-title' }, 'Calendar'),
       h('div', { class: 'row gap wrap' },
-        h('div', { class: 'segmented' }, viewBtns),
-        h('button', { class: 'btn', onclick: () => go(-1), 'aria-label': 'Previous' }, '‹'),
-        h('button', { class: 'btn', onclick: () => { S.date = todayKey(); syncControls(); load(); } }, 'Today'),
-        h('button', { class: 'btn', onclick: () => go(1), 'aria-label': 'Next' }, '›'),
-        dateInput, label,
+        h('div', { class: 'cal-navrow' },
+          h('div', { class: 'segmented cal-viewseg' }, viewBtns),
+          h('button', { class: 'btn', onclick: () => go(-1), 'aria-label': 'Previous' }, '‹'),
+          h('button', { class: 'btn', onclick: () => { S.date = todayKey(); syncControls(); load(); } }, 'Today'),
+          h('button', { class: 'btn', onclick: () => go(1), 'aria-label': 'Next' }, '›'),
+          dateInput), label,
         h('div', { class: 'segmented' }, modeBtns),
         front ? techSel : null,
         h('label', { class: 'check' }, inactiveChk, ' Show cancelled'))),

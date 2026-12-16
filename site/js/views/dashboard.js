@@ -1,8 +1,8 @@
-import { state, fetchBookings, techName, fetchApprovals, dashboardData, dashboardExtra, commissionDays, fetchSalonTarget, dashboardHourly, fetchTipsOwed, fetchPayouts } from '../store.js?v=202612161750';
-import { h, toast, errMsg, statusBadge, money, setKids } from '../ui.js?v=202612161750';
-import { loadAttention } from '../absence.js?v=202612161750';
-import { todayKey, addDays, dayRange, timeKey } from '../logic.js?v=202612161750';
-import { barChart, hBars, hBarsTarget, meter, lineChart, donut, stackBar, heatmap, stackCols, ring, PAL } from '../charts.js?v=202612161750';
+import { state, fetchBookings, techName, fetchApprovals, dashboardData, dashboardExtra, commissionDays, fetchSalonTarget, dashboardHourly, fetchTipsOwed, fetchPayouts } from '../store.js?v=202612161752';
+import { h, toast, errMsg, statusBadge, money, setKids } from '../ui.js?v=202612161752';
+import { loadAttention } from '../absence.js?v=202612161752';
+import { todayKey, addDays, dayRange, timeKey } from '../logic.js?v=202612161752';
+import { barChart, hBars, hBarsTarget, meter, lineChart, donut, stackBar, heatmap, stackCols, ring, PAL } from '../charts.js?v=202612161752';
 
 const dayLabel = k => String(+k.slice(8, 10));
 const sum = (a, f) => a.reduce((n, x) => n + Number(f(x) || 0), 0);
@@ -175,7 +175,7 @@ export async function mount(root) {
         o.next.length ? h('div', { class: 'stack' }, o.next.map(b => h('a', { class: 'card job', href: role === 'technician' ? '#/myday' : `#/jobcards/${b.id}` },
           h('div', { class: 'row gap spread' }, h('strong', {}, `${timeKey(new Date(b.start_at))} · ${b.customer_name}`), statusBadge(b.status)),
           h('div', { class: 'muted' }, [...new Set((b.booking_lines || []).map(l => techName(l.technician_id)))].join(', '))))) : h('p', { class: 'hint' }, 'Nothing else today.')];
-      setKids(body, ap, so, ...(blocks.length ? [h('div', { class: 'row gap spread' }, h('h3', {}, 'Performance'), range)] : []), ...blocks,
+      setKids(body, ap, so, ...(blocks.length ? [h('div', { class: 'row gap spread perf-head' }, h('h3', {}, 'Performance'), range)] : []), ...blocks,
         moneyError ? h('p', { class: 'hint' }, `Charts are not available yet: ${errMsg(moneyError)}`) : null, opsBlock);
     } catch (e) { toast(errMsg(e), 'error'); }
   }
