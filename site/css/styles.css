@@ -727,7 +727,7 @@ td.acts { white-space: normal; } td.acts .btn, td.acts button { margin: .15rem .
 .tbl.inv-tbl td { padding-top: 0; padding-bottom: 0; font-size: .9rem; }
 .tbl.inv-tbl .btn.small { padding: .12rem .55rem; font-size: .8rem; }
 .inv-cust { max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
-.inv-link { font-weight: 700; color: var(--ink); text-decoration: none; } .inv-link:hover { text-decoration: underline; }
+.inv-link { font-weight: 700; color: #2456b8; text-decoration: none; cursor: pointer; } .inv-link:hover { text-decoration: underline; color: #17409a; }
 .inv-link.inv-void { text-decoration: line-through; color: #8a8fa6; }
 
 /* Close the day: floating action buttons (transparent bar) and steady column widths */

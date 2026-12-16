@@ -1,6 +1,6 @@
 // Tax invoice / tax credit note as a real A4 PDF (selectable text), plus print and WhatsApp sharing.
 // The document is drawn from the frozen snapshot stored with the invoice (invoices.data), never from live data.
-import { waNumber } from './logic.js?v=202612161035';
+import { waNumber } from './logic.js?v=202612161040';
 
 let loading = null;
 function loadJsPdf() {
@@ -22,7 +22,16 @@ const num = (n, dp = 2) => {
 };
 const dmy = d => { if (!d) return ''; const x = new Date(String(d).length <= 10 ? `${d}T12:00:00Z` : d); return x.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Dubai' }); };
 
-export async function buildInvoicePdf(inv, JsPDF) {
+// The salon logo set in Setup (a PNG data URL), with its size so it can be drawn without stretching. Null if none.
+async function currentLogo() {
+  try {
+    const { logoUrl } = await import('./store.js?v=202612161040');
+    const url = logoUrl(); if (!url || typeof Image === 'undefined') return null;
+    return await new Promise(res => { const im = new Image(); im.onload = () => res({ data: url, w: im.naturalWidth, h: im.naturalHeight }); im.onerror = () => res(null); im.src = url; });
+  } catch { return null; }
+}
+
+export async function buildInvoicePdf(inv, JsPDF, logo) {
   const Pdf = JsPDF || await loadJsPdf();
   const d = inv.data, credit = inv.kind === 'credit_note';
   const doc = new Pdf({ unit: 'mm', format: 'a4', orientation: 'portrait' });
@@ -35,9 +44,15 @@ export async function buildInvoicePdf(inv, JsPDF) {
   function header() {
     draw(GOLD); doc.setLineWidth(0.9);
     // logo block
-    fill(NAVY); doc.roundedRect(M, 16, 15, 15, 2.5, 2.5, 'F');
-    const mono = (seller.name || 'PC').split(/\s+/).filter(w => w.length > 1).map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'PC';
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(13); set(GOLD); text(mono, M + 7.5, 25.6, { align: 'center' });
+    if (logo && logo.w && logo.h) {
+      const maxW = 46, maxH = 17, k = Math.min(maxW / logo.w, maxH / logo.h), w = logo.w * k, hh = logo.h * k;
+      try { doc.addImage(logo.data, 'PNG', M, 15 + (maxH - hh) / 2, w, hh); } catch { logo = null; }
+    }
+    if (!logo || !logo.w) {
+      fill(NAVY); doc.roundedRect(M, 16, 15, 15, 2.5, 2.5, 'F');
+      const mono = (seller.name || 'PC').split(/\s+/).filter(w => w.length > 1).map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'PC';
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(13); set(GOLD); text(mono, M + 7.5, 25.6, { align: 'center' });
+    }
     set(NAVY); doc.setFontSize(12); text(seller.name || '', M, 38);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); set(GREY);
     const addr = doc.splitTextToSize(seller.address || '', 85); text(addr, M, 43);
@@ -109,7 +124,7 @@ export async function buildInvoicePdf(inv, JsPDF) {
   return doc;
 }
 
-export async function invoicePdfBlob(inv, JsPDF) { return (await buildInvoicePdf(inv, JsPDF)).output('blob'); }
+export async function invoicePdfBlob(inv, JsPDF, logo) { return (await buildInvoicePdf(inv, JsPDF, logo === undefined ? await currentLogo() : logo)).output('blob'); }
 const fileName = inv => `${inv.number}.pdf`;
 
 function saveBlob(blob, name) {
