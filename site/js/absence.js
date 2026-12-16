@@ -1,6 +1,6 @@
-import { state, fetchBookings, reassignLine, techName, absentBookings } from './store.js?v=202612161504';
-import { h, toast, errMsg, openModal, setKids } from './ui.js?v=202612161504';
-import { fmtDay, timeKey, dateKey, dayRange } from './logic.js?v=202612161504';
+import { state, fetchBookings, reassignLine, techName, absentBookings } from './store.js?v=202612161621';
+import { h, toast, errMsg, openModal, setKids } from './ui.js?v=202612161621';
+import { fmtDay, timeKey, dateKey, dayRange } from './logic.js?v=202612161621';
 
 // Bookings whose technician is absent: shown on the Roster and counted on the Dashboard. Reassign offers only technicians who are free.
 const absenceOn = (techId, date) => (state.overrides || []).find(o => o.technician_id === techId && o.work_date === date && o.working === false);
