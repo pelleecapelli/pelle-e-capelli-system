@@ -719,4 +719,4 @@ td.acts { white-space: normal; } td.acts .btn, td.acts button { margin: .15rem .
 .jc-prog { display: flex; flex-wrap: wrap; gap: .2rem .8rem; font-size: .8rem; font-weight: 700; margin-top: .25rem; }
 
 .inv-row { border: 1px solid var(--line, #e6e1d6); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; background: #fff; }
-.inv-row.inv-void strong { text-decoration: line-through; color: #8a8fa6; }
+.inv-void, .inv-row.inv-void strong { text-decoration: line-through; color: #8a8fa6; }

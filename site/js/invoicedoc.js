@@ -1,6 +1,6 @@
 // Tax invoice / tax credit note as a real A4 PDF (selectable text), plus print and WhatsApp sharing.
 // The document is drawn from the frozen snapshot stored with the invoice (invoices.data), never from live data.
-import { waNumber } from './logic.js?v=202612160921';
+import { waNumber } from './logic.js?v=202612160928';
 
 let loading = null;
 function loadJsPdf() {
