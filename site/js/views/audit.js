@@ -1,6 +1,6 @@
-import { state, auditList, lastBackup } from '../store.js?v=202612161754';
-import { h, errMsg, setKids, pager, pageSlice } from '../ui.js?v=202612161754';
-import { fmtDateTime } from '../logic.js?v=202612161754';
+import { state, auditList, lastBackup } from '../store.js?v=202612161807';
+import { h, errMsg, setKids, pager, pageSlice } from '../ui.js?v=202612161807';
+import { fmtDateTime } from '../logic.js?v=202612161807';
 
 const AREAS = [[null, 'All'], ['setup', 'Setup & prices'], ['staff', 'Staff'], ['customers', 'Customers'], ['close', 'Day close'], ['jobs', 'Jobs'], ['system', 'System']];
 const nice = k => ({ price_is: 'Salon price', price_hs: 'Home price', duration_mins: 'Minutes', daily_quota: 'Daily quota', daily_target: 'Daily target', reception_pct: 'Reception %', rate: 'Rate', active: 'Active', salon_name: 'Salon name', vat_rate: 'VAT', discount_cap: 'Discount cap', first_name: 'First name', last_name: 'Last name', phone: 'Phone', phone_norm: 'Phone (digits)' }[k] || k.replace(/_/g, ' '));
@@ -24,7 +24,7 @@ function describe(r) {
 
 export async function mount(root) {
   const S = { area: null, page: 1, size: 25 };
-  const pills = h('div', { class: 'range', style: 'margin-bottom:1rem' });
+  const pills = h('div', { class: 'range', 'data-phone-pick': '1', style: 'margin-bottom:1rem' });
   const body = h('div', {});
   async function load() {
     pills.replaceChildren(...AREAS.map(([k, l]) => h('button', { class: `seg${S.area === k ? ' active' : ''}`, type: 'button', onclick: () => { S.area = k; S.page = 1; load(); } }, l)));

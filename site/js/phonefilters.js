@@ -1,7 +1,7 @@
 // Phone view only: a row of filter buttons (3 or more) is shown as a drop-down instead.
 // The buttons stay in the page (hidden on phones by CSS), the drop-down just clicks the matching button,
 // so every screen keeps its own logic and the full-size view is unchanged.
-const GROUPS = '.jc-chips, .rep-chips, .range';
+const GROUPS = '.jc-chips, .rep-chips, .range[aria-label="Chart period"], [data-phone-pick]';
 const wraps = new WeakMap();
 const isOn = b => b.classList.contains('on') || b.classList.contains('active') || b.getAttribute('aria-selected') === 'true';
 const labelOf = b => {
@@ -21,7 +21,7 @@ function makeSelect(title, buttons, labels, onPick) {
 function sync(group) {
   const all = [...group.querySelectorAll(':scope > button')];
   let fields = [];
-  if (group.classList.contains('range')) {
+  if (group.getAttribute('aria-label') === 'Chart period') {
     const per = all.filter(b => /^(Today|\d+ days)$/.test(b.textContent.trim())), rest = all.filter(b => !per.includes(b));
     if (per.length >= 3) fields.push(makeSelect('Period', per));
     // a toggle button (Compare): Off = not pressed, On = pressed; picking the other value presses it once
