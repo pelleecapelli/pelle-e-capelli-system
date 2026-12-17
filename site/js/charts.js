@@ -47,21 +47,35 @@ export function hBars(items, { fmt = v => String(Math.round(v)), title = '', W =
 }
 
 
-// Horizontal bars with a tick at each item's target. items: [{label, value, target}]
+// Horizontal stacked bars against target. items: [{label, value, target}]
+// green = earned up to the target, blue = still to earn, teal = above target. Names at the left edge, numbers in one right-aligned column.
 export function hBarsTarget(items, { fmt = v => String(Math.round(v)), title = '', W = 420 } = {}) {
-  const row = 34, L = 70, R = 118, H = Math.max(items.length, 1) * row + 8;
-  const max = Math.max(...items.flatMap(i => [i.value, i.target || 0]), 0) || 1, iw = W - L - R;
+  const row = 40, L = 46, R = 96, top = 4, H = Math.max(items.length, 1) * row + top + 22;
+  const max = Math.max(...items.flatMap(i => [i.value, i.target || 0]), 0) || 1, iw = W - L - R - 8, sc = v => (v / max) * iw;
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', style: `max-width:${W}px`, role: 'img', 'aria-label': title || 'Bars against target', preserveAspectRatio: 'xMidYMid meet' });
   items.forEach((it, i) => {
-    const y = 4 + i * row, w = Math.max((it.value / max) * iw, it.value > 0 ? 2 : 0), has = it.target > 0, pct = has ? Math.round((it.value / it.target) * 100) : null;
-    const tx = L + Math.max(w, has ? (it.target / max) * iw : 0) + 8; // values sit right at the end of the bar (or its target tick)
-    const name = it.label.length > 10 ? it.label.slice(0, 9) + '…' : it.label;
-    svg.append(s('g', { class: 'mark' }, s('title', {}, has ? `${it.label}: ${fmt(it.value)} of ${fmt(it.target)} target (${pct}%)` : `${it.label}: ${fmt(it.value)} (no target set)`),
-      s('text', { x: L - 8, y: y + 18, class: 'lbl', 'text-anchor': 'end' }, name),
-      s('rect', { x: L, y: y + 5, width: w, height: 16, rx: 3, class: 'cbar' }),
-      has ? s('line', { x1: L + (it.target / max) * iw, x2: L + (it.target / max) * iw, y1: y, y2: y + 26, class: 'ttick' }) : null,
-      s('text', { x: tx, y: y + 13, class: 'val' }, fmt(it.value)),
-      s('text', { x: tx, y: y + 26, class: 'tick' }, has ? `${pct}% of target` : 'no target set')));
+    const y = top + i * row, has = it.target > 0, v = it.value, t = it.target || 0, pct = has ? Math.round((v / t) * 100) : null;
+    const name = it.label.length > 7 ? it.label.slice(0, 6) + '…' : it.label;
+    const g = s('g', { class: 'mark' }, s('title', {}, has ? `${it.label}: ${fmt(v)} of ${fmt(t)} target (${pct}%)` : `${it.label}: ${fmt(v)} (no target set)`));
+    g.append(s('text', { x: 0, y: y + 24, class: 'lbl' }, name));
+    const rect = (x, w, fill) => w > 0.5 ? s('rect', { x, y: y + 10, width: w, height: 20, fill, rx: 3 }) : null;
+    if (!has) {
+      g.append(rect(L, Math.max(sc(v), v > 0 ? 2 : 0), '#3b4a8c'));
+    } else {
+      const done = Math.min(v, t), gap = 2;
+      if (done > 0) g.append(rect(L, sc(done), '#1f8f5c'));
+      if (v < t) g.append(rect(L + sc(done) + gap, sc(t) - sc(done) - gap, '#3b4a8c'));
+      if (v > t) g.append(rect(L + sc(t) + gap, sc(v) - sc(t) - gap, '#12a0ae'));
+      g.append(s('text', { x: L + 6, y: y + 24, class: 'pin' }, `${pct}%`));
+    }
+    g.append(s('text', { x: W, y: y + 18, class: 'val', 'text-anchor': 'end' }, fmt(v)));
+    g.append(s('text', { x: W, y: y + 31, class: 'tick', 'text-anchor': 'end' }, has ? `target ${fmt(t)}` : 'no target set'));
+    svg.append(g);
+  });
+  const ly = top + items.length * row + 12;
+  [['#1f8f5c', 'Earned'], ['#3b4a8c', 'Still to earn'], ['#12a0ae', 'Above target']].forEach(([c, t], k) => {
+    const x = L + [0, 62, 150][k];
+    svg.append(s('rect', { x, y: ly - 8, width: 9, height: 9, rx: 2, fill: c }), s('text', { x: x + 13, y: ly, class: 'tick' }, t));
   });
   return svg;
 }
